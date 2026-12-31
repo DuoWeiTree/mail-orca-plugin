@@ -23,7 +23,7 @@ const boundTo = (a: Bound): Omit<Sealed, 'password'> => ({ imap: at(a.imap), smt
 export const rebound = (a: Bound, b: Bound) => JSON.stringify(boundTo(a)) !== JSON.stringify(boundTo(b))
 const seal = (password: string, a: Bound) => JSON.stringify({ password, ...boundTo(a) } satisfies Sealed)
 function unseal(raw: string): Partial<Sealed> { try { return (JSON.parse(raw) as Partial<Sealed> | null) ?? {} } catch { return {} } } // 解不开的当成对不上，外面会记
-/** 人点过「开」的是哪个 bot、哪几个邮箱，存在 Orca 的加密存储里：只改设置文件开不了事件触发。 */
+/** 人点过「开」的是哪个 bot、哪几个邮箱，存在 Orca 的加密存储里：只改设置文件开不了副驾驶。 */
 type Vouched = { on: boolean; bot: string; accounts: string[] }
 const VOUCH = 'event-ok'
 const usersOf = (a: { addr: string; login: string }) => [a.login || a.addr, a.addr]
@@ -42,7 +42,7 @@ export const DEFAULTS: Settings = {
   batch: { max: 5, waitMinutes: 2, perSenderHour: 5 }
 }
 
-/** 每个参加事件触发的邮箱要一直占着一个连接。 */
+/** 每个参加副驾驶的邮箱要一直占着一个连接。 */
 export const MAX_WATCHED = 6
 
 const text = (x: unknown): x is string => typeof x === 'string'
@@ -63,7 +63,7 @@ export function checkSettings(s: Settings): Settings {
   if (!ok) throw new MailError('bad-input', 'SETTINGS', '设置的数值不对')
   return s
 }
-/** 一个邮箱都没有的事件触发，就是静默：留着的话，看着像开着，其实什么都不交。 */
+/** 一个邮箱都没有的副驾驶，就是静默：留着的话，看着像开着，其实什么都不交。 */
 const orSilent = (s: Settings): Settings => (s.mode === 'event' && s.eventAccounts.length === 0 ? { ...s, mode: 'silent' } : s)
 /** 只留认识的那几项，别的丢掉。 */
 export const mergeSettings = (old: Settings, next: Partial<Settings>): Settings => checkSettings({
@@ -186,7 +186,7 @@ export function createConfig({ dir, secrets, log, vouchRetry, onChecked }: {
     }
     try { return (JSON.parse(raw ?? 'null') as Partial<Vouched> | null) ?? {} } catch (e) { log.error('event.record_broken', { error: describeError(e), then: '当成没有记录' }); return {} }
   }
-  /** 设置文件里写着开过事件触发，但加密存储里没有对得上的记录：不是人在面板上点的，退回静默。 */
+  /** 设置文件里写着开过副驾驶，但加密存储里没有对得上的记录：不是人在面板上点的，退回静默。 */
   const judge = async (had: Partial<Vouched> | 'no-vault') => {
     const s = now.settings
     if (had === 'no-vault') return log.warn('event.not_checked', { why: '这台电脑没有系统密码库', then: '照设置文件的来' })
@@ -293,7 +293,7 @@ export function createConfig({ dir, secrets, log, vouchRetry, onChecked }: {
     account: (id: string) => { const a = now.accounts.find((x) => x.id === id); return a ? plain(a) : null },
     memoryOnly: (id: string) => now.accounts.find((a) => a.id === id)?.secretRef === null,
     settings: view,
-    /** 事件触发停着、在等核对，还是不再试了；null 是没有这回事。 */
+    /** 副驾驶停着、在等核对，还是不再试了；null 是没有这回事。 */
     eventCheck: () => (hold && now.settings.mode === 'event' ? (hold.gaveUp ? 'gave-up' as const : 'checking' as const) : null),
     stop: release,
     saveSettings: (next: Partial<Settings>) => alone(async () => {

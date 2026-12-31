@@ -14,7 +14,7 @@ type Mine = Live & { running: Promise<void> | null; /** 从什么时候开始连
 
 export type Checker = ReturnType<typeof createChecker>
 export function createChecker(d: { log: Log; times: Times; store: Store; sessions: Sessions; accounts: () => SavedAccount[]; every: () => Every; onChange: () => void
-  /** 这个邮箱在不在事件触发里：在的话断了会一直重连。 */
+  /** 这个邮箱在不在副驾驶里：在的话断了会一直重连。 */
   watched: (id: string) => boolean
   /** 要用收信那条连接了，正挂着的先让开。 */
   makeWay: (id: string) => void
@@ -29,7 +29,7 @@ export function createChecker(d: { log: Log; times: Times; store: Store; session
   let round = false
   const naps = new Set<() => void>()
   const nap = (ms: number, m?: Mine) => new Promise<void>((ok) => { const t = setTimeout(done, ms); function done() { clearTimeout(t); naps.delete(done); if (m) m.wake = null; ok() } naps.add(done); if (m) m.wake = done })
-  /** 平时试两次就等下一次收信；事件触发的一直试下去，越等越久。 */
+  /** 平时试两次就等下一次收信；副驾驶的一直试下去，越等越久。 */
   const waitFor = (id: string, n: number) => (d.watched(id) ? Math.round(times.reconnect[Math.min(n, times.reconnect.length - 1)]! * (1 + Math.random() * 0.2)) : times.retry[n])
 
   /** 收一次：收件箱和已发送。 */

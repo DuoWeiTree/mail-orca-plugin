@@ -21,6 +21,7 @@ export const CALLS = {
   'blocked': read('列出被过滤的信'),
   'blocked.peek': read('只能看被过滤的那些信'),
   'blocked.pass': direct('只是把一封信交给人已经确认过的那个 bot；顺便加进「绝不拦」的也只是这个寄信人'),
+  'skill.set': direct('只把插件自带的技能放进两个固定的文件夹，或者收走自己放的；不含密码，也不改收信和发信'),
   'wipe': ask('这台电脑上的数据会全部没掉'),
   'ui.version': direct('只往日志里写一行，限了长度和次数'),
   'ui.error': direct('只往日志里写一行，限了长度和次数')

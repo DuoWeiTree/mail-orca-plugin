@@ -13,7 +13,7 @@ export function statusItem(s: State, trouble: { failed: number; unsure: number; 
   if (s.broken.length > 0) return item('要处理', 'warning', '本机的邮件库坏了，已经换成新的。信会重新取，没发出的草稿可能丢了')
   if (s.handoff.problem === 'bot-gone') return item('要处理', 'danger', '原来的 bot 不在了，已改回静默收信。请重新选 bot')
   if (s.hushing) return item('切换中', 'accent', '正在切到静默，新信已经不交给 bot 了')
-  if (s.eventCheck) return item('触发停着', 'warning', s.eventCheck === 'checking' ? '事件触发暂时停着，在等核对，新信先不交给 bot' : '事件触发停着，没核对上。重开 Orca 再试，或者重新开启')
+  if (s.eventCheck) return item('副驾驶停着', 'warning', s.eventCheck === 'checking' ? '副驾驶暂时停着，在等核对，新信先不交给 bot' : '副驾驶停着，没核对上。重开 Orca 再试，或者重新开启')
   if (trouble.unsure > 0) return item('要处理', 'warning', '有信不确定有没有发出，打开面板看一下')
   if (trouble.failed > 0) return item('没发出', 'warning', `有 ${trouble.failed} 封信没发出去`)
   if (trouble.sending > 0) return item('发送中', 'accent', '正在发信')

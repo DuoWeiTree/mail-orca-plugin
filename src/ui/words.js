@@ -12,7 +12,7 @@ const CANNOT = {
 /** @type {Record<string, string>} */
 const BAD = {
   ADDR: '邮箱地址写得不对', HOST: '服务器地址或端口写得不对', NO_TO: '还没有收件人', TO: '有收件人的地址写得不对', CHANGED: '草稿的内容在你看过以后变了，没有发。请重新看一遍再发', HOST_CHANGED: '服务器、端口、地址或登录名换了，要重新填一次密码', HIDDEN: '地址、登录名或服务器里有看不见的字符，删掉重新手打一遍', ACCOUNT_CHANGED: '这个邮箱刚刚又改过，没有存。打开看一下再改', ASK_MANY: '提得太快了，过一分钟再试', ASK_FULL: '等着确认的太多了，先到 Orca 的邮件面板上处理掉', DOUBT: '上次不确定有没有发出，先看一下「已发送」',
-  TAKEN: '这个邮箱已经加过了', PART: '没有这个附件', FILE_GONE: '有附件在电脑上找不到了，或者内容变了', CONFIRM: '没有确认', SETTINGS: '设置的数值不对', EMPTY: '要写点内容', FULL: 'AI 草稿太多了，先处理掉一些', SENDING: '正在发信，等它发完再试', TOO_MANY: '参加事件触发的邮箱最多 6 个', TOO_MANY_IDS: '一次最多 500 封，这次一封都没动。分几次来', NO_REV: '面板没说清要发哪一版，没有发。关掉面板再打开试试', PICKING: '选文件的窗口还开着，选完或关掉再发', ASK_GONE: '没有改：这一条过期了，或者刚又变过。要改就再来一次', ASK_BUSY: '正在处理，等一下', REVOKED: '没有保存：这个网页已经作废，请从 Orca 的邮件面板重新打开', GROUP_CHANGED: '没有删：这组信刚变过，看一眼再删', UPLOAD: '没有传完整，再试一次'
+  TAKEN: '这个邮箱已经加过了', PART: '没有这个附件', FILE_GONE: '有附件在电脑上找不到了，或者内容变了', CONFIRM: '没有确认', SETTINGS: '设置的数值不对', EMPTY: '要写点内容', FULL: 'AI 草稿太多了，先处理掉一些', SENDING: '正在发信，等它发完再试', TOO_MANY: '参加副驾驶的邮箱最多 6 个', TOO_MANY_IDS: '一次最多 500 封，这次一封都没动。分几次来', NO_REV: '面板没说清要发哪一版，没有发。关掉面板再打开试试', PICKING: '选文件的窗口还开着，选完或关掉再发', ASK_GONE: '没有改：这一条过期了，或者刚又变过。要改就再来一次', ASK_BUSY: '正在处理，等一下', REVOKED: '没有保存：这个网页已经作废，请从 Orca 的邮件面板重新打开', GROUP_CHANGED: '没有删：这组信刚变过，看一眼再删', UPLOAD: '没有传完整，再试一次'
 }
 /** @param {Fail} f @returns {string} */
 export function failText(f) {
@@ -92,7 +92,7 @@ export function thingOf(p) {
   if (p.kind === 'change') return `改 ${addr} 的设置`
   if (p.kind === 'remove') return `删除 ${addr}`
   if (p.kind === 'wipe') return '清除邮件数据'
-  if (!was) return '开启事件触发'
+  if (!was) return '开启副驾驶'
   return swapsBot(p) ? `换成${bot}看信` : `把 ${(p.accounts ?? []).filter((a) => !was.accounts.includes(a.id)).map((a) => plainly(a.addr)).join('、')} 的信也交给${bot}`
 }
 /** 网页上固定写着的那一句。只给这个网页自己提的事。 @param {Pending[]} all */
@@ -102,22 +102,27 @@ export function nextStep(all) {
   return all.length === 1 ? `还差一步：${all.map(thingOf).join('')}。回到 Orca，在右边「邮件」面板顶上点${names}` : `还差 ${all.length} 步：${all.map(thingOf).join('；')}。回到 Orca，在右边「邮件」面板顶上依次点${names}`
 }
 
-/** 事件触发能不能直接打开：在网页里确认过，bot 和邮箱也都还在。不能就要先去网页。 @param {State} s */
+/** 副驾驶能不能直接打开：在网页里确认过，bot 和邮箱也都还在。不能就要先去网页。 @param {State} s */
 export const eventReady = (s) => s.settings.confirmed && s.settings.bot !== null && s.settings.eventAccounts.some((id) => s.accounts.some((a) => a.id === id))
-/** 开启事件触发时说清楚从哪封算起、多久交。 @param {State} s */
+/** 开启副驾驶时说清楚从哪封算起、多久交。 @param {State} s */
 export const onlyNew = (s) => `只交从现在起的新信，攒 ${s.settings.batch.waitMinutes} 分钟一起交。`
 /** 这个 bot 现在能不能用；null 是没问题。 @param {State} s */
 export function botTrouble(s) {
   const p = s.handoff.problem, name = s.settings.bot?.name ?? 'bot', n = s.handoff.waiting
   if (p === 'bot-gone') return { bad: true, title: '原来的 bot 不在了', sub: '已改回静默，请重新选一个', act: 'web-filter', label: '选 bot' }
-  if (s.eventCheck === 'checking') return { bad: false, title: '事件触发暂时停着', sub: '在等核对，核对上会自己恢复', act: '', label: '' }
-  if (s.eventCheck) return { bad: false, title: '事件触发停着，没核对上', sub: '重开 Orca 再试，或者重新开启', act: 'web-filter', label: '去开启' }
+  if (s.eventCheck === 'checking') return { bad: false, title: '副驾驶暂时停着', sub: '在等核对，核对上会自己恢复', act: '', label: '' }
+  if (s.eventCheck) return { bad: false, title: '副驾驶停着，没核对上', sub: '重开 Orca 再试，或者重新开启', act: 'web-filter', label: '去开启' }
   if (s.settings.mode !== 'event') return null
   if (p === 'bot-paused') return { bad: false, title: `「${name}」暂停了`, sub: `攒着 ${n} 封，等它恢复再交`, act: 'web-filter', label: '换 bot' }
   if (p === 'cli') return { bad: false, title: '没交给 bot', sub: `攒着 ${n} 封，会自动再试`, act: '', label: '' }
   if (p === 'unread') return { bad: false, title: `「${name}」还没看信`, sub: '交过去 15 分钟了', act: 'web-filter', label: '换 bot' }
   return null
 }
+/** AI 技能哪一处没做成，为什么。 @param {string} code */
+export const skillWhy = (code) => ({
+  MAIL_SKILL_TAKEN: '这里已经有一个同名的，不是这个插件放的，没有动它', MAIL_SKILL_NOT_EMPTY: '里面有别人放的文件，那些没有动', MAIL_SKILL_MISSING: '插件自带的技能文件不见了，请重装插件',
+  EACCES: '没有权限写这个文件夹', EPERM: '没有权限写这个文件夹', EROFS: '这个位置只能读', ENOSPC: '硬盘满了'
+}[code] ?? '没做成') + (code.startsWith('MAIL_') ? '' : `（${code}）`)
 /** 本机文件坏过。 @param {State} s */
 export function brokenText(s) {
   const b = (s.broken ?? []).find((x) => x.what === 'config') ?? s.broken?.[0]

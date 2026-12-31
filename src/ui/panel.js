@@ -2,7 +2,7 @@
 import { arrows, copy, draw, tips, toast } from './common.js'
 import { ASK_MAX, createRequests } from './rpc.js'
 import { readOwn, tellVersion } from './version.js'
-import { eventReady, failed, failText } from './words.js'
+import { eventReady, failed, failText, skillWhy } from './words.js'
 import { altered, blank, byAi, changes, lastMail, panel, ROW, waiting } from './panel-view.js'
 /** @import { Calls, CallName, Conversation, Draft, DraftInput, Fail, Id, Mail, Place } from '../protocol.ts' */
 /** @typedef {{ account: string; to: string; cc: string; bcc: string; subject: string; text: string }} Typed 框里现在的字 */
@@ -525,6 +525,13 @@ const acts = {
   drop: (_, id) => { if (u.view === 'talk' && u.asking !== id) { u.asking = id; render(); return } return dropDraft(id) },
   ask: (_, id) => { u.asking = u.asking === id ? '' : id; render() },
   resend: (_, id, rev) => resend(id, rev),
+  'skill-on': async () => {
+    if (u.busy.skill) return
+    u.busy.skill = '1'; render(); const r = await call('skill.set', { install: true }); delete u.busy.skill
+    if (failed(r)) toast(failText(r.fail)); else { u.state = r; const bad = r.skill.places.find((p) => p.code); toast(bad ? `${bad.at}：${skillWhy(bad.code ?? '')}` : '已安装') }
+    render()
+  },
+  'skill-hint-off': async () => { const r = await call('skill.hint-off'); if (failed(r)) toast(failText(r.fail)); else { u.state = r; render() } },
   hush: (_, id) => { u.hush[id] = true; render() },
   cc: () => { if (u.c) { u.c.cc = true; render(); document.getElementById('cc')?.focus() } },
   before: () => { if (u.c?.gate) { u.c.gate.before = !u.c.gate.before; render() } },

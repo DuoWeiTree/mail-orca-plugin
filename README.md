@@ -1,39 +1,115 @@
-# 邮件 Orca 插件
+# Mail (邮件) for Orca
 
-在 Orca 里收信、看信、回信，新信可以交给 Orca bot 整理。接 IMAP / SMTP 邮箱，和「共享空间」「钉钉」两个插件是一类。
+English | [简体中文](README.zh-CN.md)
 
-**当前版本：0.1.3，给同事试用。**
+Read and answer your email in Orca's sidebar, across several mailboxes, in a view that looks like a chat. New mail can go to one of your Orca bots, which sorts it and drafts replies. Only you can press Send.
 
-## 现在能做什么
+![Cover: the Mail plugin, multiple inboxes, read like a chat](images/cover.webp)
 
-- **收信、看信、回信。** 在 Orca 右边侧栏里做。发送只能你自己点。
-- **让 AI 帮忙。** AI 能替你找信、读信、写草稿，不能发信，也不能删信。
-- **新信交给 bot。** 默认不开。选好邮箱和 bot 再打开，来了新信就交给它看。
-- **要紧的事你来点。** 加邮箱、换服务器、删邮箱、清除数据、第一次开事件触发，都要在面板上点一下才算。
+Current version: **0.1.4**. The interface is in Chinese; the captions below explain each screenshot.
 
-## 要求
+## Features
 
-- Orca 1.4.291 或更新。
-- 一个开了 IMAP / SMTP 的邮箱，和它的授权码或专用密码。不支持 Outlook。
-- **系统**：Linux 上用真实邮箱试过收信、交给 bot。**macOS 和 Windows 还没有试过。**
+### Several mailboxes at once
 
-## 安装
+Sign in to as many mailboxes as you need. Read them together in one inbox, where every row is tagged with its mailbox, or switch to a single one. Each mailbox has its own connection, password and status.
 
-1. 打开 Orca 的「插件」页。
-2. 在公司插件目录（DuoWeiTree）里找到「邮件」，点安装。
-3. 看一下它要的权限，没问题就同意。应该只有两条：以你的账号在电脑上运行自己的程序；在自己的加密文件里存取机密（存邮箱密码）。
-4. 装好后，在右边侧栏顶上点「邮件」，再点「去添加邮箱」。
+![Settings page listing three mailboxes, all connected, with the optional AI skill below them](images/accounts.webp)
+*Settings: three mailboxes, each with "Test", "Edit" and "Delete". The card below them installs or removes the optional AI skill.*
 
-## 第一次用
+### Works with IMAP and SMTP
 
-1. **填邮箱。** 点「去添加邮箱」，浏览器里会打开设置页。填邮箱地址和授权码（或专用密码，不是网页登录的密码；去哪里拿，密码框下面写着）。点「测试连接」，通了再点「保存邮箱」。
-2. **回面板点确认。** 看清地址和服务器是你刚填的，点「添加」。10 分钟没点就作废，要重新保存。
-3. **收信。** 之后每 15 分钟自己收一次。想马上收，点顶上的圆圈箭头。
-4. **回信。** 打开信，点最下面的「回复」，写好看一眼收件人，点「发送」。发出去收不回来。
-5. **让 bot 看新信（可以不开）。** 点面板左下角的「静默」，选「事件触发」，再点「去设置」。选好 bot 和邮箱，点「开启事件触发」，再回面板点「开启」。谁发来的信都会交给它；工资、合同、常收验证码的邮箱，先别选。
+Mail is received over IMAP and sent over SMTP. Type your address and the servers are filled in for QQ Mail, NetEase (163 / 126 / yeah.net), NetEase Enterprise, Tencent Exmail, Alibaba Mail, DingTalk Mail, iCloud and Gmail. For any other provider, enter the IMAP and SMTP hosts yourself. "Test" checks both before you save.
 
-**密码只在插件打开的设置页里填，不要发给 AI，也不要贴进聊天。**
+![Add-mailbox form with IMAP and SMTP hosts, ports and encryption, and a green "connected" result](images/imap-smtp.webp)
+*Adding a mailbox: IMAP and SMTP server, port and encryption, with a successful test of both.*
 
-## 源码
+### Silent mode (静默)
 
-插件的代码在 `src/`，给 AI 用的技能在 `skills/orca-mail/`。`dist/mail` 是同一份代码打好的包。这里只放安装要用的；设计文档、测试和开发工具不在这个公开仓库里，免得安装时下载太久。
+The default. Mail is fetched every 15 minutes, or every 5, 30 or 60 minutes, or only when you press the refresh button. Nothing is handed to a bot.
+
+![Mode menu with Silent selected and fetch intervals from manual to one hour](images/silent.webp)
+*The mode menu: Silent is selected, with the fetch intervals below it.*
+
+### Copilot mode (副驾驶)
+
+Pick a bot and the mailboxes that take part. New mail is fetched as it arrives, bulk mail and automatic notices are filtered out, and the rest goes to the bot in small batches. With the AI skill installed, the bot can prepare a reply. The draft waits in the panel until you have read it and pressed Send yourself.
+
+![A bot summarising two new emails, next to the Mail panel showing the reply it drafted](images/copilot.webp)
+*The bot (left) sums up two new emails. Its draft reply waits in the Mail panel (right), marked "not sent". The bot's words in this picture were scripted for the demo.*
+
+### Read mail like a conversation
+
+Everything you and one person have written to each other in a mailbox is shown as a single thread: their mail on the left, yours on the right, attachments in place. Reply from the box at the bottom.
+
+![A conversation with one contact shown as chat bubbles, with a PDF attachment](images/conversation.webp)
+*One contact, one thread, including a quote sent as an attachment.*
+
+You can also search, filter by unread, attachment, date or sender, forward, move mail to the trash and back, and open the original HTML version of an email. Scripts in it never run, and remote images load only when you ask.
+
+## Install
+
+You need Orca 1.4.291 or later.
+
+**From the community catalog** (once the plugin is listed there): open **Plugins** in Orca, search for **邮件**, and press Install.
+
+**From this repository:**
+
+```sh
+orca plugin install DuoWeiTree/mail-orca-plugin
+```
+
+Orca lists the access the plugin asks for and prints the command that approves it. There are two items: running its own program under your account, and keeping secrets (your mailbox passwords) in Orca's encrypted storage.
+
+## First use
+
+1. Open **邮件** in the right sidebar and press **去添加邮箱** (Add a mailbox). A settings page opens in your browser.
+2. Enter your address and an app password or authorization code. The page says where to get one for your provider. Press **测试连接** (Test), then **保存邮箱** (Save).
+3. Go back to the panel, check the address and servers, and press **添加** (Add). A mailbox is only added after this step.
+4. Optional: press the mode button at the bottom left of the panel to choose Silent or Copilot.
+5. Optional: on the settings page, press **安装** (Install) next to **AI 技能** if you want AI tools to read mail and write drafts.
+
+Enter passwords only on that settings page. Never paste them into a chat.
+
+## Permissions, privacy and local data
+
+**Where your data is.** Everything is in `~/.mail-orca` on your computer: settings, a copy of recent mail (the last 90 days, up to 2,000 messages per folder), drafts and logs. Passwords are not in that folder; Orca's encrypted storage keeps them. If that storage is not available, passwords stay in memory only and you enter them again after a restart.
+
+**What it connects to.** Your own mail servers, directly or through your system's HTTP proxy, and DNS to find the servers for your address. The settings page is served from your own computer (`127.0.0.1`). Remote images in an email are fetched only when you press the button to load them. There is no telemetry and no server of ours.
+
+**What AI sees.** In Silent mode nothing is sent to a bot. In Copilot mode the bot you picked receives new mail from the mailboxes you ticked, so its AI provider processes that text. AI tools that use the skill can list, search and read mail, save attachments to your downloads folder and write drafts. They cannot send or delete mail, and they never see passwords.
+
+**The AI skill is optional.** Nothing is installed until you press Install. It then puts a link (or a copy, where links are not allowed) here:
+
+- `~/.agents/skills/orca-mail`
+- `~/.claude/skills/orca-mail`, only if `~/.claude` already exists
+
+If something else already has that name, it is left alone. **移除** (Remove) deletes both, and so does disabling or uninstalling the plugin. Your choice is stored in `~/.mail-orca/ai-skill.json` as `{"install": true}` or `{"install": false}`. An installer script can write that file before Orca starts instead of pressing the button.
+
+> Upgrading from 0.1.3 or earlier: those versions installed the skill without asking. After the upgrade it is gone; press Install once if you want it back.
+
+**Remove everything.** On the settings page press **清除本机所有数据** (Clear all local data) and confirm in the panel. Uninstall the plugin, then delete `~/.mail-orca`. Mail on your mail server is not touched.
+
+## Requirements and known limits
+
+- On Linux, receiving mail and handing it to a bot were tried with real mailboxes. Everything else, including sending, was tested against local test mail servers. **macOS and Windows have not been tested.**
+- Outlook, Hotmail and Microsoft 365 are not supported, because they require Microsoft sign-in.
+- Most providers need IMAP/SMTP turned on and an app password instead of your normal password.
+- Copilot mode takes up to 6 mailboxes, and needs an Orca bot on the same computer.
+- The interface is only in Chinese.
+
+## License
+
+[MIT](LICENSE). Licenses of the bundled mail libraries are in [src/vendor/LICENSES.txt](src/vendor/LICENSES.txt).
+
+## Development
+
+The plugin runs straight from `src/`, with no build step. The one generated file is `src/vendor/mail.mjs`, which bundles [imapflow](https://github.com/postalsys/imapflow) and [nodemailer](https://github.com/nodemailer/nodemailer). It is not minified beyond whitespace and syntax, and names are kept. To rebuild it from the locked versions, with Node 22 or later:
+
+```sh
+npm ci
+npm run vendor
+git diff --stat src/vendor   # no output: the result is identical
+```
+
+The script is `dev/build-vendor.mjs`, its entry `dev/vendor-entry.mjs`. `dev/pino-stub.mjs` replaces a logging library the plugin does not use.

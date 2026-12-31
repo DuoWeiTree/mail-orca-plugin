@@ -70,7 +70,7 @@ export function createPending({ log, keep, onChange }: { log: Log; /** 多久没
       const key = keyOf(what)
       const old = all.get(key)
       if (old?.busy) throw new MailError('bad-input', 'ASK_BUSY', '上一次的正在做')
-      // 事件触发那张没有密码，内容一样就是同一件事：留着原来的卡片，不换、不算次数
+      // 副驾驶那张没有密码，内容一样就是同一件事：留着原来的卡片，不换、不算次数
       if (old && what.kind === 'event' && old.by === by && isDeepStrictEqual(what, pick(old, what))) { log.info('pending.same', { id: old.id, kind: old.kind, by }); return }
       mayAsk(what, by)
       const p: Kept = { ...what, id: `p_${randomBytes(6).toString('hex')}`, until: Date.now() + keep, by, run, busy: false }

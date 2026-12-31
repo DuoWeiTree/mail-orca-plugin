@@ -6,9 +6,7 @@
   "description": "插件运行时不需要装任何东西：邮件库已经打包在 src/vendor/mail.mjs。这里只有开发用的依赖。",
   "scripts": {
     "types": "orca-ide plugin types .",
-    "typecheck": "tsc -p .",
-    "vendor": "node dev/build-vendor.mjs",
-    "test": "bash dev/test.sh"
+    "vendor": "node dev/build-vendor.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

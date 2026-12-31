@@ -28,7 +28,9 @@ type BatchRow = { id: string; bot: string; at: number; state: string; request: s
 export type Post = ReturnType<typeof createPost>
 export function createPost(d: {
   log: Log; times: Times; store: Store; gate: Gate; desk: Desk; reader: Pick<Reader, 'ensure' | 'show'>; dir: string
-  settings: () => Settings; /** 事件触发只是暂时停着：攒着的留着，不算切回静默。 */ paused: () => boolean; /** 收到信的邮箱的地址。 */ address: (account: string) => string; bots: () => Promise<Bot[]>
+  settings: () => Settings; /** 副驾驶只是暂时停着：攒着的留着，不算切回静默。 */ paused: () => boolean; /** 收到信的邮箱的地址。 */ address: (account: string) => string; bots: () => Promise<Bot[]>
+  /** 这一刻 AI 技能装没装。没装就不叫 bot 用它存草稿。 */
+  skill: () => boolean
   /** bot 被删了：退回静默收信。这期间人已经换了 bot 就不退，返回 false。 */
   fallBack: (gone: string) => Promise<boolean>
   onChange: () => void
@@ -165,7 +167,8 @@ export function createPost(d: {
     const file = path.join(d.dir, `${id}.txt`)
     const started = Date.now()
     // 写不下的不算交到，留着，下一次再交
-    const { text, listed: ids } = bodyOf(ready.map((x) => x.item))
+    const skill = d.skill()
+    const { text, listed: ids } = bodyOf(ready.map((x) => x.item), skill)
     const items = ready.map((x) => x.item).filter((i) => ids.includes(i.mail.id))
     const back = (state: string, unsure: boolean) => store.together(() => {
       store.run('UPDATE batch SET state=? WHERE id=?', state, id)
@@ -175,7 +178,7 @@ export function createPost(d: {
       store.run('INSERT INTO batch VALUES(?,?,?,?,?,0,?)', id, bot.id, started, 'sending', '', ids.length)
       for (const m of ids) store.run(`UPDATE gate SET state='sending', batch=? WHERE mail=?`, id, m)
     })
-    log.info('handoff.sending', { batch: id, bot: bot.id, count: ids.length, left: ready.length - ids.length, mails: ids.slice(0, 50), chars: text.length })
+    log.info('handoff.sending', { batch: id, bot: bot.id, count: ids.length, left: ready.length - ids.length, mails: ids.slice(0, 50), chars: text.length, skill: skill ? '装了，请 bot 存草稿' : '没装，只请 bot 整理要点' })
     try {
       fs.mkdirSync(d.dir, { recursive: true, mode: 0o700 })
       fs.writeFileSync(file, text, { mode: 0o600 })

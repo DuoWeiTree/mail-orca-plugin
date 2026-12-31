@@ -1,11 +1,11 @@
 // 面板、本机网页和后台之间的约定，只在这里声明一次。对应方案 12.1；和方案不同的地方标了「补」。
 //
 // 30916f9 之后改了什么：
-// - 网页提的事默认都要在面板上确认：新加邮箱（add）、改现有邮箱的地址、登录名、服务器等（change，原来叫 server），重新开事件触发、换 bot、加邮箱。名单在 src/worker/web/rules.ts。
+// - 网页提的事默认都要在面板上确认：新加邮箱（add）、改现有邮箱的地址、登录名、服务器等（change，原来叫 server），重新开副驾驶、换 bot、加邮箱。名单在 src/worker/web/rules.ts。
 // - `Pending` 的 `moves` 换成 `changes`；`bot`、`accounts` 带编号；多了 `login`、`imap`、`smtp`、`was`。
 // - 新的错误码：HIDDEN（有看不见的字符）、ACCOUNT_CHANGED（这期间账号又改过）、ASK_MANY、ASK_FULL（待确认太多）。
 // 528ea13 之后改了什么：
-// - 要人在面板上点一次才做：现有邮箱换服务器、删邮箱、清除本机数据、第一次开启事件触发。见 `State.pending`、`pending.answer`。
+// - 要人在面板上点一次才做：现有邮箱换服务器、删邮箱、清除本机数据、第一次开启副驾驶。见 `State.pending`、`pending.answer`。
 // - `conversation` 多了 `count`；`Blocked` 多了 `always`；`State` 多了 `blockedCodes`；`web.open` 可以带 `why`。
 // 49a2b39 之后改了什么：
 // - 本机网页做好了：`web.open` 真的会打开，打不开浏览器时回 `url` 给人复制（里面有一次性的钥匙，两分钟内有效）。
@@ -13,7 +13,7 @@
 // - `mail.trash` 可以按整组删（`conversation`），回答里有移走了哪些（`ids`）和为什么没移完（`rest`）。
 // - `panel.load`、`panel.place`、`draft.seen` 是新的：记住面板看到哪、草稿看过的是哪一版。`ui.error`：界面自己的错记进后台日志。
 // - `draft.text` 是新的：太长的正文先分段传，`draft.save` 用 `textFrom` 指过来。`drafts` 多了 `left`。
-// - `Settings.confirmed` 是新的：人确认过事件触发。
+// - `Settings.confirmed` 是新的：人确认过副驾驶。
 // - `State.trashed`、`Transfer.part` 是新的；`blocked` 的 `why` 可以给好几个。
 // 更早的（15f7ff5 之后）：`send` 必须带人看到的那一版的 `rev`；`State.broken`；`filter.stranger`；`no-password / HOST_CHANGED`；`auth / HALTED`。
 
@@ -40,7 +40,7 @@ export type FailKind =
   | 'not-found' // 信、草稿或附件已经不在了
   | 'bad-input' // 填的不对，code 说是哪一处
   | 'unsupported' // 这种邮箱不支持
-  | 'no-bot' // 事件触发没选 bot
+  | 'no-bot' // 副驾驶没选 bot
   | 'not-yet' // 这个版本还没做
   | 'unknown'
 
@@ -113,7 +113,7 @@ export type Broken = { what: 'store' | 'config'; file: string; at: number }
 
 /**
  * 补：等人在面板上确认的一件事。add 是新加邮箱，change 是改现有邮箱（哪些要确认见 src/worker/web/rules.ts），remove 是删邮箱，
- * wipe 是清除本机数据，event 是开启事件触发、换 bot、加邮箱进去。过了 until 就作废；同一个邮箱的同一种事再提一次，换成新的（id 也变）。
+ * wipe 是清除本机数据，event 是开启副驾驶、换 bot、加邮箱进去。过了 until 就作废；同一个邮箱的同一种事再提一次，换成新的（id 也变）。
  */
 export type Pending = {
   id: Id; kind: 'add' | 'change' | 'remove' | 'wipe' | 'event'; until: number
@@ -128,6 +128,9 @@ export type Pending = {
   /** event 才有：确认以后交给谁、哪些邮箱。was 是现在的；现在是静默就是 null。 */
   bot?: { id: string; name: string }; accounts?: { id: Id; addr: string }[]; was?: { bot: { id: string; name: string }; accounts: Id[] } | null
 }
+
+/** AI 技能：放没放、放在哪。places 里 at 是写给人看的路径，in 是现在放着，code 是上一次没做成的原因。hint 是面板上要不要提一句。 */
+export type SkillView = { install: boolean; places: { at: string; in: boolean; code: string | null }[]; hint: boolean }
 
 /** 一张确认卡后来怎么样了。dropped 是被别的改动撤掉的，why 写明是什么改动；replaced 是同一件事又提了一次，换成了新卡。 */
 export type Ended = { id: Id; how: 'done' | 'refused' | 'expired' | 'dropped' | 'replaced'; why: string }
@@ -153,10 +156,12 @@ export type State = {
   /** 补：只有设置网页有这两样，而且它的 pending 里只有这个网页自己提的。elsewhere 是别处提的、还在等的有几件；ended 是自己提过的卡的结果，新的在后。 */
   elsewhere?: number
   ended?: Ended[]
-  /** 补：启动时没读到「人点过开启」的记录，事件触发先停着（settings.mode 这时是 silent）。checking 是隔一会儿再核对；gave-up 是试完了也没读到。 */
+  /** 补：启动时没读到「人点过开启」的记录，副驾驶先停着（settings.mode 这时是 silent）。checking 是隔一会儿再核对；gave-up 是试完了也没读到。 */
   eventCheck: 'checking' | 'gave-up' | null
   /** 人点了静默，新信已经不交了，设置还在排队写。界面上写「正在切到静默」。 */
   hushing: boolean
+  /** 0.1.4：给 AI 用的技能，人点了才放。 */
+  skill: SkillView
   /** 补：最近 7 天里坏过的本机文件。草稿可能在旧文件里，要告诉人。 */
   broken: Broken[]
 }
@@ -262,7 +267,7 @@ export type Calls = {
   'account.remove': [{ id: Id }, State]
   /** 补：选「已发送」文件夹时用。 */
   'account.folders': [{ id: Id }, { folders: { path: string; use: string | null }[] }]
-  /** 开启事件触发、换 bot、往名单里加邮箱：只放进 State.pending。面板上点「事件触发」重新打开的除外，那一下就是人点的。confirmed 填了不算数；bot 的名字由后台查。 */
+  /** 开启副驾驶、换 bot、往名单里加邮箱：只放进 State.pending。面板上点「副驾驶」重新打开的除外，那一下就是人点的。confirmed 填了不算数；bot 的名字由后台查。 */
   'settings.save': [Partial<Settings>, State]
   /** 补：只有面板有。yes 是照做，no 是不做。id 对不上（过期了、又变过了）回 bad-input / ASK_GONE，什么都不做。 */
   'pending.answer': [{ id: Id; yes: boolean }, State]
@@ -324,6 +329,10 @@ export type Calls = {
   /** 界面自己那份文件是哪一版。和后台不一样时后台记一条日志。 */
   'ui.version': [{ where: 'panel' | 'settings'; version: string }, { ok: true }]
   'ui.error': [{ where: 'panel' | 'settings' | 'mail'; what: string; code?: string }, { ok: true }]
+  /** 0.1.4：把 AI 技能放进技能文件夹，或者收走。马上生效；哪一处没做成看 State.skill.places。 */
+  'skill.set': [{ install: boolean }, State]
+  /** 0.1.4：面板上那句提示不再出现。只有面板有。 */
+  'skill.hint-off': [void, State]
   'wipe': [{ confirm: true }, State]
 }
 export type CallName = keyof Calls

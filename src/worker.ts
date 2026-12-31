@@ -7,7 +7,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type { AccountInput, Answer, CallName, Calls, Fail, Place, Settings, State } from './protocol.ts'
 import { createCommands } from './worker/agent/commands.ts'
 import { serveAgent } from './worker/agent/server.ts'
-import { hangSkill, SKILL } from './worker/agent/skill-link.ts'
+import { createSkill, SKILL } from './worker/agent/skill-link.ts'
 import { createConfig, MAX_WATCHED, mergeSettings, normalize, rebound, sameAddr, texts } from './worker/config.ts'
 import { MailError, toFail } from './worker/fail.ts'
 import { createPending } from './worker/pending.ts'
@@ -72,7 +72,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const rest = createRest(() => { if (!stopped) giveBack(store) }, times.rest)
   const vault = limitVault(log, times.vault)
   const config = createConfig({
-    dir: dataDir, log, vouchRetry: times.vouchRetry, onChecked: () => { void inTurn('事件触发核对过了', resume).catch((e: unknown) => log.error('event.resume_failed', { error: describeError(e) })) },
+    dir: dataDir, log, vouchRetry: times.vouchRetry, onChecked: () => { void inTurn('副驾驶核对过了', resume).catch((e: unknown) => log.error('event.resume_failed', { error: describeError(e) })) },
     secrets: {
       protection: () => vault('protection', null, async () => (await orca.host.call('secrets.protection')).status),
       get: (k) => vault('get', k, async () => (await secrets.get(k)) ?? null),
@@ -111,6 +111,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     }, TELL_EVERY)
   }
 
+  /** 给 AI 用的技能。人点过「安装」才往技能文件夹里放。 */
+  const skill = createSkill({ source: path.resolve(import.meta.dirname, '../skills', SKILL), home, choice: path.join(dataDir, 'ai-skill.json'), record: path.join(dataDir, 'agent', 'skill.json'), log })
+
   /** 等人在面板上点一次才做的事。 */
   const pending = createPending({ log, keep: times.confirm, onChange: changed })
 
@@ -135,7 +138,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
   const reader = createReader({ log, store, sessions })
   const trash = createTrash({ log, store, sessions, account: config.account, onChange: changed, onBack: (id) => { void checker.check(id, '移回了删掉的信') } })
-  // ---------- 事件触发、交给 bot ----------
+  // ---------- 副驾驶、交给 bot ----------
   /** 人刚点了切静默、还在排队的有几个。前面的事可能在等加密存储，等的工夫里不能还在交信。 */
   let hushing = 0
   const running = (): Settings => { const s = config.settings(); return hushing > 0 ? { ...s, mode: 'silent' } : s }
@@ -146,7 +149,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const closeDesk = (bot: Settings['bot']) => { if (bot) void desk.close(bot).catch((e: unknown) => log.warn('desk.close_failed', { bot: bot.id, error: describeError(e) })) }
   /**
    * 会改设置或账号的事都排成一队：读现状、判断要不要人确认、写，三步做完，下一件才开始读。
-   * 不排的话，人切回静默的同时，网页说一句「还是事件触发」，比的是切之前的样子，看着没有变，也就不问人，却把人刚切的顶回去了。
+   * 不排的话，人切回静默的同时，网页说一句「还是副驾驶」，比的是切之前的样子，看着没有变，也就不问人，却把人刚切的顶回去了。
    * 队里不放慢的事（试连接、问 Orca 有哪些 bot），不然人点一下要等很久。已经在队里的不能再排一次，会等自己。
    */
   let turn: Promise<unknown> = Promise.resolve()
@@ -160,7 +163,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     return done
   }
   const post = createPost({
-    log, times, store, gate, desk, reader, dir: path.join(dataDir, 'handoff'), settings: running, paused: () => config.eventCheck() !== null, address: (id) => config.account(id)?.addr ?? '', bots: async () => (await listBots(system)).bots,
+    log, times, store, gate, desk, reader, dir: path.join(dataDir, 'handoff'), settings: running, paused: () => config.eventCheck() !== null, address: (id) => config.account(id)?.addr ?? '', bots: async () => (await listBots(system)).bots, skill: skill.ready,
     // 只断开，不清「看到哪了」：选好新 bot 以后，这段时间的信接着交
     fallBack: (gone) => inTurn('bot 不在了', async () => {
       const { mode, bot } = config.settings()
@@ -180,7 +183,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const drafts = createDrafts({ log, store, dir: path.join(dataDir, 'drafts'), accounts: config.accounts, onChange: changed })
   const outbox = createOutbox({ log, times, store, dir: path.join(dataDir, 'outbox'), drafts, files, sessions, connect, account: config.account, password: (id) => config.password(id), onCopied: (id) => { rest.soon(); void checker.check(id, '发出了一封') }, onChange: changed })
 
-  /** 事件触发里的邮箱，挂着时显示「盯着」，断着时显示「重连中」。 */
+  /** 副驾驶里的邮箱，挂着时显示「盯着」，断着时显示「重连中」。 */
   const watching = (id: string) => {
     const w = watcher.state(id)
     const { phase } = checker.live(id)
@@ -195,7 +198,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   function state(): State {
     const c = drafts.count()
     const n = gate.counts()
-    return { rev, version, accounts: accounts(), settings: running(), eventCheck: config.eventCheck(), hushing: hushing > 0 && (config.settings().mode === 'event' || config.eventCheck() !== null), handoff: post.state(), drafts: c.n - c.out, aiDrafts: c.ai, outbox: c.out, blocked: n.blocked, blockedCodes: n.codes, pending: pending.list(), trashed: trash.count(), broken }
+    return { rev, version, skill: { ...skill.view(), hint: skill.chosen() === null }, accounts: accounts(), settings: running(), eventCheck: config.eventCheck(), hushing: hushing > 0 && (config.settings().mode === 'event' || config.eventCheck() !== null), handoff: post.state(), drafts: c.n - c.out, aiDrafts: c.ai, outbox: c.out, blocked: n.blocked, blockedCodes: n.codes, pending: pending.list(), trashed: trash.count(), broken }
   }
 
   // ---------- 账号 ----------
@@ -293,7 +296,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     await config.removeAccount(id)
     store.retire([id])
     if (mode === 'event' && config.settings().mode === 'silent') { log.info('event.no_accounts', { then: '最后一个参加的邮箱删掉了，改成静默' }); gate.arm([]); closeDesk(bot); checker.plan() }
-    pending.drop((p) => p.account === id || p.kind === 'event', '邮箱删掉了') // 事件触发那张卡上写着有哪些邮箱，也就不准了
+    pending.drop((p) => p.account === id || p.kind === 'event', '邮箱删掉了') // 副驾驶那张卡上写着有哪些邮箱，也就不准了
     watcher.refresh()
     sessions.release(id)
     sessions.drop(id)
@@ -359,15 +362,15 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (from && !from.valid()) throw new MailError('bad-input', 'REVOKED', '口令已经作废')
       const before = config.settings()
       const all = { ...before, ...next }
-      if (all.mode === 'event' && !all.bot) throw new MailError('no-bot', 'NO_BOT', '事件触发要先选 bot')
-      if ((next.eventAccounts?.length ?? 0) > MAX_WATCHED) throw new MailError('bad-input', 'TOO_MANY', `最多 ${MAX_WATCHED} 个邮箱参加事件触发`)
+      if (all.mode === 'event' && !all.bot) throw new MailError('no-bot', 'NO_BOT', '副驾驶要先选 bot')
+      if ((next.eventAccounts?.length ?? 0) > MAX_WATCHED) throw new MailError('bad-input', 'TOO_MANY', `最多 ${MAX_WATCHED} 个邮箱参加副驾驶`)
       if (next.eventAccounts?.some((id) => !config.account(id))) throw new MailError('not-found', 'ACCOUNT', '没有这个邮箱')
       if (all.mode === 'event' && before.mode !== 'event' && !all.eventAccounts.some((id) => config.account(id))) throw new MailError('bad-input', 'SETTINGS', '要至少选一个邮箱')
       const after = mergeSettings(before, next)
       const changes = settingChanges(before, after)
       const asks = settingAsks(changes)
       const { mode, bot: _bot, eventAccounts, ...rest } = next
-      // 面板上点「事件触发」重新打开，那一下就是人点的，不再问一遍。bot 和邮箱得还是上次确认过的
+      // 面板上点「副驾驶」重新打开，那一下就是人点的，不再问一遍。bot 和邮箱得还是上次确认过的
       if (asks.length === 0 || (from === null && before.confirmed && asks.every((k) => k === 'mode.event'))) {
         // 名单改回了现在的样子，等着点的那张也就不要了
         if (eventAccounts || mode === 'silent' || changes.some((k) => /^(mode|eventAccounts)\./.test(k))) pending.drop((p) => p.kind === 'event', '收信方式又改过了')
@@ -377,7 +380,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
       const known = asks.filter((k) => ['mode.event', 'bot', 'eventAccounts.add'].includes(k))
       if (known.length < asks.length) { log.error('settings.unsorted', { by, asks, then: '这几样还没有对应的确认卡，不存' }); throw new MailError('bad-input', 'SETTINGS', '这一项还不能从网页改') }
-      if (after.mode !== 'event') throw new MailError('bad-input', 'SETTINGS', '静默时不用选 bot 和邮箱，开事件触发时一起选')
+      if (after.mode !== 'event') throw new MailError('bad-input', 'SETTINGS', '静默时不用选 bot 和邮箱，开副驾驶时一起选')
       // 名字要写真的：网页报什么名字都不听，查不到的编号也不收
       if (!bots) return 'ask-bots'
       const found = bots.find((b) => b.id === after.bot!.id)
@@ -587,6 +590,13 @@ export default function activate(orca: OrcaWorkerApi): void {
       return `面板没打开${alone ? '：先点开左边任意一个 bot 或项目，再点一次' : ''}。${tell}`
     }
   })
+  handle('skill.set', ({ install }) => {
+    if (typeof install !== 'boolean') throw new MailError('bad-input', 'SETTINGS', '要写装还是不装')
+    skill.set(install)
+    changed()
+    return state()
+  })
+  handle('skill.hint-off', () => { skill.decline(); changed(); return state() })
   const wipe = async () => {
     sendingFrom()
     const gone = config.accounts().map((a) => a.id)
@@ -621,11 +631,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       save: (mail, part) => files.had(mail, part) ?? files.save(mail, part), saved: files.wait
     }))
   })
-  const unhangSkill = hangSkill({
-    source: path.resolve(import.meta.dirname, '../skills', SKILL),
-    roots: [path.join(home, '.agents', 'skills'), path.join(home, '.claude', 'skills')],
-    record: path.join(dataDir, 'agent', 'skill.json'), log
-  })
+  skill.start()
 
   // ---------- 开始 ----------
   const started = Date.now()
@@ -664,7 +670,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }, times.clock)
 
   stop = async () => {
-    unhangSkill() // 放最前面：Orca 最多等 2 秒，后面的出错也不能耽误它
+    skill.stop() // 放最前面：Orca 最多等 2 秒，后面的出错也不能耽误它
     stopped = true
     const answered = stopAgent()
     clearInterval(tidying)

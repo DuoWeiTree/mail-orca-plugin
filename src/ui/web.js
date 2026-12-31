@@ -27,7 +27,7 @@ function outcome(p, { how, why }) {
   if (p.kind === 'change') return say(`已改好 ${addr}`, `没有改 ${addr}`, '', '卡片上写的那几样没有改。')
   if (p.kind === 'remove') return say(`已删除 ${addr}`, `没有删除 ${addr}`)
   if (p.kind === 'wipe') return say('这台电脑上的邮件数据已清除', '没有清除')
-  return say(p.was ? '收信方式的改动已生效' : '事件触发已开启', p.was ? '收信方式没有改' : '事件触发没有开')
+  return say(p.was ? '收信方式的改动已生效' : '副驾驶已开启', p.was ? '收信方式没有改' : '副驾驶没有开')
 }
 /** own：刚在这个网页上改的，等着的那张因此没了，不用再说一遍。 @param {State | null} old @param {State} s @param {boolean} own */
 function settle(old, s, own) {
@@ -160,12 +160,17 @@ const acts = {
   ask: (id) => { w.asking = w.asking === id ? '' : id; render() },
   remove: async (id) => { w.busy[id] = true; render(); const r = await call('account.remove', { id }); delete w.busy[id]; w.asking = ''; if (failed(r)) toast(failText(r.fail)); else take(r); render(); scrollTo(0, 0) },
   wipe: async () => { w.busy.wipe = true; render(); const r = await call('wipe', { confirm: true }); delete w.busy.wipe; w.asking = ''; if (failed(r)) toast(failText(r.fail)); else take(r); render(); scrollTo(0, 0) },
+  skill: async (_, v) => {
+    if (w.busy.skill) return
+    w.busy.skill = true; render(); const r = await call('skill.set', { install: v === 'on' }); delete w.busy.skill
+    if (failed(r)) toast(failText(r.fail)); else { take(r, true); toast(r.skill.places.some((p) => p.code) ? '有的地方没做成，看下面写的原因' : v === 'on' ? '已安装' : '已移除') } render()
+  },
   told: (id) => { w.told = w.told.filter((x) => x.id !== id); render() },
   mode: (_, v) => {
     const s = w.state; if (!s) return
     if (v === 'silent') { if (w.first) { w.first = null; render() } else if (s.settings.mode === 'event' || s.eventCheck) return save({ mode: 'silent' }, '已回到静默'); return }
     if (s.settings.mode === 'event' || w.first) return
-    if (eventReady(s)) return save({ mode: 'event' }, '事件触发已开启')
+    if (eventReady(s)) return save({ mode: 'event' }, '副驾驶已开启')
     w.first = { bot: s.settings.bot?.id ?? '', accounts: s.settings.eventAccounts.filter((id) => s.accounts.some((a) => a.id === id)) }; render(); void loadBots() // 先只记在网页里，人在面板上确认了才存
   },
   enable: () => { const f = w.first, b = w.bots?.bots.find((x) => x.id === f?.bot); if (f && b && f.accounts.length > 0) return save({ mode: 'event', bot: { id: b.id, name: b.name }, eventAccounts: f.accounts }) },

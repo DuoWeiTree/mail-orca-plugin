@@ -1,4 +1,4 @@
-// 事件触发：每个参加的邮箱一直挂着一个连接，新信到了服务器会说。用的就是收信那条连接，收信时自动让开，收完接着挂。
+// 副驾驶：每个参加的邮箱一直挂着一个连接，新信到了服务器会说。用的就是收信那条连接，收信时自动让开，收完接着挂。
 import { describeError, errorCode, type Log } from '../log.ts'
 import type { Store } from '../store.ts'
 import type { Times } from '../times.ts'
@@ -130,7 +130,7 @@ export function createWatcher(d: { log: Log; times: Times; store: Store; session
     log.warn('watch.missed', { ...about, misses: m.misses, because: '服务器说会通知，这封新信没有通知，是自己看到的' })
     if (m.misses < DEAF_AFTER) return
     m.deaf = true
-    log.warn('watch.deaf', { account: id, host: d.host(id), misses: m.misses, then: `不再指望它通知，改成定时看，每 ${times.poll} 毫秒一次；重开 Orca 或重新开启事件触发再试` })
+    log.warn('watch.deaf', { account: id, host: d.host(id), misses: m.misses, then: `不再指望它通知，改成定时看，每 ${times.poll} 毫秒一次；重开 Orca 或重新开启副驾驶再试` })
   }
 
   const watch = async (id: string, m: Mine) => {

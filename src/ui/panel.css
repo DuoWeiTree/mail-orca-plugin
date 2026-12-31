@@ -304,6 +304,8 @@
 .alert-strip.is-warn .alert-strip-text {
   color: var(--warn);
 }
+.alert-strip.is-info { border-bottom-color: var(--border); background: var(--bg-subtle); }
+.alert-strip.is-info .alert-strip-text { color: var(--text-primary); font-weight: 500; }
 .btn-warn-strip {
   background: var(--bg-surface);
   border: 1px solid var(--warn-border);
