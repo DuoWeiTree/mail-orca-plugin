@@ -2,6 +2,7 @@
 import type { BlockedWhy, Settings } from '../../protocol.ts'
 import type { MailRow } from '../store.ts'
 import { people } from '../store.ts'
+import { reason, reasonOf } from '../../ui/lang.js'
 
 /** 收信时从信头里认出来的记号，存在库里，过滤时不用再去服务器取。 */
 type Sign = 'report' | 'bounce' | 'replied' | 'auto' | 'list' | 'unsub' | 'bulk' | 'spam'
@@ -21,6 +22,7 @@ export function signsOf(head: (name: string) => string, type: string): string {
   return Object.entries(has).filter(([, on]) => on).map(([k]) => k).join(' ')
 }
 
+/** detail 是哪一句的名字，见 lang.js 的 reason。 */
 export type Verdict = { why: BlockedWhy; detail: string }
 export type Facts = {
   /** 我在这个插件里的所有地址。 */
@@ -114,15 +116,14 @@ export function codeIn(text: string, subject = ''): Code {
   return LOGIN.test(s) || s.length <= BARE ? 'maybe' : null
 }
 export const hasCode = (text: string) => codeIn(text) !== null
-const DOUBT = '像是验证码'
 /** 要不要因为验证码拦下。texts 里有一段是就算。 */
-export function codeVerdict(texts: string[], where: '主题' | '正文', m: { fromAddr: string; subject: string }, allow: string[]): Verdict | null {
+export function codeVerdict(texts: string[], where: 'Subject' | 'Body', m: { fromAddr: string; subject: string }, allow: string[]): Verdict | null {
   const found = texts.map((t) => codeIn(t, m.subject))
-  if (found.includes('sure') || (where === '主题' && SUBJECT.test(m.subject))) return { why: 'code', detail: `${where}里有验证码` }
-  return found.includes('maybe') && matching(allow, m) === null ? { why: 'code', detail: `${where}里${DOUBT}` } : null
+  if (found.includes('sure') || (where === 'Subject' && SUBJECT.test(m.subject))) return { why: 'code', detail: reason(`why.code${where}`) }
+  return found.includes('maybe') && matching(allow, m) === null ? { why: 'code', detail: reason(`why.code${where}Maybe`) } : null
 }
 /** 放行时能不能选「以后不拦」：前两种和明确的验证码，加进「绝不拦」也还是拦。 */
-export const canAllow = (r: { why: string; detail: string }) => r.why !== 'self' && r.why !== 'auto-reply' && (r.why !== 'code' || r.detail.endsWith(DOUBT))
+export const canAllow = (r: { why: string; detail: string }) => r.why !== 'self' && r.why !== 'auto-reply' && (r.why !== 'code' || reasonOf(r.detail).key?.endsWith('Maybe') === true)
 
 /** 返回 null 就是交。 */
 export function judge(m: Pick<MailRow, 'fromAddr' | 'subject' | 'signs' | 'use' | 'tos' | 'ccs'>, f: Facts): Verdict | null {
@@ -130,19 +131,19 @@ export function judge(m: Pick<MailRow, 'fromAddr' | 'subject' | 'signs' | 'use' 
   const signs = new Set(m.signs.split(' ') as Sign[])
   const on = f.filter
   // 前三样不能关，人加的「绝不拦」也放不过：第一样会让 bot 对着自己的信循环，第二样会让两边自动应答来回循环，第三样不该进聊天（两可的验证码除外，见 codeIn）
-  if (f.me.map(plain).includes(plain(from))) return { why: 'self', detail: '发件人写的是你自己的地址' }
-  if (signs.has('replied') || /^(自动回复|自动答复|自動回覆|automatic reply|auto(matic)?[- ]?(reply|response)|out of office)/i.test(m.subject.trim())) return { why: 'auto-reply', detail: signs.has('replied') ? '信里标明是自动回复' : '主题写着自动回复' }
-  const code = codeVerdict([m.subject], '主题', m, on.allow)
+  if (f.me.map(plain).includes(plain(from))) return { why: 'self', detail: reason('why.self') }
+  if (signs.has('replied') || /^(自动回复|自动答复|自動回覆|automatic reply|auto(matic)?[- ]?(reply|response)|out of office)/i.test(m.subject.trim())) return { why: 'auto-reply', detail: signs.has('replied') ? reason('why.replied') : reason('why.replySubject') }
+  const code = codeVerdict([m.subject], 'Subject', m, on.allow)
   if (code) return code
   if (matching(on.allow, m) !== null) return null
   const rule = matching(on.block, m)
-  if (rule !== null) return { why: 'rule', detail: `中了「一律拦」：${rule}` }
-  if (on.junk && (m.use === 'junk' || signs.has('spam'))) return { why: 'junk', detail: m.use === 'junk' ? '在垃圾箱里' : '收信服务器标成了垃圾邮件' }
-  if (on.bounce && (/^(mailer-daemon|postmaster)@/.test(from) || signs.has('report') || (signs.has('bounce') && /undeliver|returned|delivery|failure|退信|退回|无法投递/i.test(m.subject)))) return { why: 'bounce', detail: '是退信通知' }
-  if (on.list && signs.has('list')) return { why: 'list', detail: '信里带邮件列表的标记' }
-  if (on.ads && !f.known && (signs.has('unsub') || signs.has('bulk'))) return { why: 'ads', detail: signs.has('unsub') ? '信里带退订标记' : '信里标明是群发' }
-  if (on.system && signs.has('auto')) return { why: 'system', detail: '信里标明是系统自动发的' }
-  if (on.notToMe && ![...people(m.tos), ...people(m.ccs)].some((p) => f.mine.map(plain).includes(plain(p.addr)))) return { why: 'not-to-me', detail: '收件人和抄送里都没有你的地址' }
-  if (on.stranger && !f.known) return { why: 'stranger', detail: '你没有给 TA 发过信' }
+  if (rule !== null) return { why: 'rule', detail: reason('why.rule', rule) }
+  if (on.junk && (m.use === 'junk' || signs.has('spam'))) return { why: 'junk', detail: m.use === 'junk' ? reason('why.junkFolder') : reason('why.junkMark') }
+  if (on.bounce && (/^(mailer-daemon|postmaster)@/.test(from) || signs.has('report') || (signs.has('bounce') && /undeliver|returned|delivery|failure|退信|退回|无法投递/i.test(m.subject)))) return { why: 'bounce', detail: reason('why.bounce') }
+  if (on.list && signs.has('list')) return { why: 'list', detail: reason('why.list') }
+  if (on.ads && !f.known && (signs.has('unsub') || signs.has('bulk'))) return { why: 'ads', detail: signs.has('unsub') ? reason('why.unsub') : reason('why.bulk') }
+  if (on.system && signs.has('auto')) return { why: 'system', detail: reason('why.system') }
+  if (on.notToMe && ![...people(m.tos), ...people(m.ccs)].some((p) => f.mine.map(plain).includes(plain(p.addr)))) return { why: 'not-to-me', detail: reason('why.notToMe') }
+  if (on.stranger && !f.known) return { why: 'stranger', detail: reason('why.stranger') }
   return null
 }

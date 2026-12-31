@@ -4,6 +4,7 @@ import type { Blocked, BlockedWhy, Settings } from '../../protocol.ts'
 import type { Log } from '../log.ts'
 import { wroteTo } from '../mail/people.ts'
 import type { MailRow, Store } from '../store.ts'
+import { reason } from '../../ui/lang.js'
 import { canAllow, judge, plain, type Verdict } from './filter.ts'
 
 /** blocked 没交；waiting 攒着；sending 正在交；sent 交到了。 */
@@ -61,7 +62,7 @@ export function createGate(d: { log: Log; store: Store; settings: () => Settings
     /** 不交了：攒着的标成「切回静默，没交」，信都还在收件箱。accounts 空着就是全部。 */
     drop(why: string, accounts?: string[]) {
       const rows = store.all<{ mail: string; account: string }>(`SELECT mail, account FROM gate WHERE state='waiting'`).filter((r) => !accounts || accounts.includes(r.account))
-      store.together(() => block(rows.map((r) => r.mail), { why: 'switched', detail: '切回静默，没交' }))
+      store.together(() => block(rows.map((r) => r.mail), { why: 'switched', detail: reason('why.switched') }))
       if (rows.length > 0) log.info('gate.dropped', { count: rows.length, because: why })
     },
     /**

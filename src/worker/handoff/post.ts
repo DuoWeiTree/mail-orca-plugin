@@ -146,7 +146,7 @@ export function createPost(d: {
     for (const { row, m } of here) {
       const mail = d.reader.show(m, store.body(m.id), fails.get(m.id) ?? null, EACH * 4)
       // 信头里看不出的验证码，交之前再对正文查一遍。人点了要交的不拦
-      const code = row.passed ? null : codeVerdict([mail.text, m.snippet], '正文', m, d.settings().filter.allow)
+      const code = row.passed ? null : codeVerdict([mail.text, m.snippet], 'Body', m, d.settings().filter.allow)
       if (code) { gate.block([row.mail], code); log.info('handoff.code_found', { mail: row.mail, detail: code.detail }); continue }
       const tie = gate.known(m) ? 'known' : m.verified === 'no' && wroteTo(store, m.account, m.fromAddr) ? 'posed' : store.get('SELECT 1 FROM mail WHERE fromAddr=? AND id<>? AND (at<? OR (at=? AND id<?)) LIMIT 1', m.fromAddr, m.id, m.at, m.at, m.id) ? 'before' : 'first'
       out.push({ row, item: { mail, box: d.address(m.account), tie, old: old(m), again: row.again === 1, bare, ...(row.held ? { held: row.who } : {}) } })

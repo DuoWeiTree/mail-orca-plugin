@@ -12,13 +12,16 @@ import { describeError, type Log } from '../log.ts'
 import { ownerOf } from './peer.ts'
 import { CALLS } from './rules.ts'
 import type { Times } from '../times.ts'
+import { lang } from '../../ui/lang.js'
 
 export type Kind = 'settings' | 'mail'
 const JS = 'text/javascript; charset=utf-8', CSS = 'text/css; charset=utf-8', HTML = 'text/html; charset=utf-8', JSON_TYPE = 'application/json; charset=utf-8'
 /** 每种页面能取哪些文件：网址里的名字 → 磁盘上的名字。写死的，网址里填别的一律没有。 */
+/** 说的话，两个网页都要。 */
+const LANG: Record<string, [file: string, type: string]> = Object.fromEntries(['lang.js', 'lang-zh.js', 'lang-en.js'].map((f) => [f, [f, JS]]))
 export const FILES: Record<Kind, Record<string, [file: string, type: string]>> = {
-  settings: { 'orca-plugin.json': ['../../orca-plugin.json', JSON_TYPE], 'version.js': ['version.js', JS], '': ['web.html', HTML], 'web.js': ['web.js', JS], 'web-view.js': ['web-view.js', JS], 'web-call.js': ['web-call.js', JS], 'common.js': ['common.js', JS], 'words.js': ['words.js', JS], 'theme.css': ['theme.css', CSS], 'web.css': ['web.css', CSS] },
-  mail: { 'version.js': ['version.js', JS], 'mail.html': ['mail.html', HTML], 'mail.js': ['mail.js', JS], 'mail-view.js': ['mail-view.js', JS], 'web-call.js': ['web-call.js', JS], 'common.js': ['common.js', JS], 'words.js': ['words.js', JS], 'theme.css': ['theme.css', CSS], 'web.css': ['web.css', CSS] }
+  settings: { 'orca-plugin.json': ['../../orca-plugin.json', JSON_TYPE], 'version.js': ['version.js', JS], '': ['web.html', HTML], 'web.js': ['web.js', JS], 'web-view.js': ['web-view.js', JS], 'web-call.js': ['web-call.js', JS], 'common.js': ['common.js', JS], 'words.js': ['words.js', JS], ...LANG, 'theme.css': ['theme.css', CSS], 'web.css': ['web.css', CSS] },
+  mail: { 'version.js': ['version.js', JS], 'mail.html': ['mail.html', HTML], 'mail.js': ['mail.js', JS], 'mail-view.js': ['mail-view.js', JS], 'web-call.js': ['web-call.js', JS], 'common.js': ['common.js', JS], 'words.js': ['words.js', JS], ...LANG, 'theme.css': ['theme.css', CSS], 'web.css': ['web.css', CSS] }
 }
 /** 每种页面能调哪些请求。设置页的就是 rules.ts 里归过类的那些。加一个以前先想：口令要是落到 bot 手里，它能拿这个做什么。 */
 export const ALLOWED: Record<Kind, ReadonlySet<string>> = {
@@ -239,7 +242,7 @@ export function createWeb(d: { log: Log; times: Times; ui: string; run: (name: s
       oldestOut(o.keys)
       o.keys.set(digest(key), { until: Date.now() + times.webKey, mail: to.mail ?? null })
       tidy(kind, o)
-      return kind === 'mail' ? `http://${o.host}/${o.prefix}/mail.html#key=${key}&mail=${to.mail}` : `http://${o.host}/${o.prefix}/#key=${key}&page=${to.page}${to.why ? `&why=${to.why}` : ''}`
+      return kind === 'mail' ? `http://${o.host}/${o.prefix}/mail.html#key=${key}&mail=${to.mail}&lang=${lang()}` : `http://${o.host}/${o.prefix}/#key=${key}&page=${to.page}&lang=${lang()}${to.why ? `&why=${to.why}` : ''}`
     },
     /** 清除所有数据、停用时：现在就全关掉。 */
     async stop(why: string, last = true): Promise<void> {

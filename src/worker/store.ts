@@ -6,6 +6,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import type { Broken, MailFile, Person } from '../protocol.ts'
 import { MailError } from './fail.ts'
 import { describeError, type Log } from './log.ts'
+import { both } from '../ui/lang.js'
 
 type Value = string | number | null
 export type FolderRow = { account: string; path: string; use: string; validity: string; last: number; modseq: string; ready: number }
@@ -89,7 +90,7 @@ export function openStore({ dir, log, wait = 3_000 }: { dir: string; log: Log; w
   } catch (e) {
     if (!isBroken(e)) {
       log.error('store.open_failed', { file, error: describeError(e), then: '不动它，这次启动不了' })
-      throw Object.assign(new Error(/locked|busy/i.test(String(e)) ? '本机的邮件库正被另一个程序占着，可能是另一个 Orca 也开着「邮件」插件。关掉一个再试' : `本机的邮件库打不开：${e instanceof Error ? e.message : String(e)}`, { cause: e }), { code: 'STORE_OPEN' })
+      throw Object.assign(new Error(/locked|busy/i.test(String(e)) ? both('store.busy') : both('store.open', { why: e instanceof Error ? e.message : String(e) }), { cause: e }), { code: 'STORE_OPEN' })
     }
     // 坏了的留着不删（里面可能有草稿），换一个新的，信可以重取。面板会提示
     const kept = `${file}.broken-${Date.now()}`

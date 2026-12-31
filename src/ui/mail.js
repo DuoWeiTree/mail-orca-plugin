@@ -1,5 +1,6 @@
 // 看一封信的原样。取信、放进隔离的框，规则在 mail-view.js。
 import { draw, tips } from './common.js'
+import { t } from './lang.js'
 import { failed } from './words.js'
 import { bye, call, isGone, login, report } from './web-call.js'
 import { clean, page } from './mail-view.js'
@@ -22,7 +23,7 @@ if (q) {
   try {
     if (failed(m)) v.fail = m.fail
     else {
-      v.mail = m; document.title = m.subject.trim() || '看原样'
+      v.mail = m; document.title = m.subject.trim() || t('view.title')
       if (failed(h)) v.fail = h.fail; else { raw = h.html; inline = h.images; v.cut = h.cut; put() }
     }
   } catch (e) { v.html = null; v.fail = { kind: 'unknown', side: null }; report('信的样子没拼出来', e) }

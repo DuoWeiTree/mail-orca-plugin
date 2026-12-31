@@ -1,8 +1,10 @@
 // 本机网页向后台要东西：先用地址里那把只能用一次的钥匙换一个口令，之后每个请求带着口令。设置网页和「看原样」共用。
 import { draw, html } from './common.js'
+import { lang, langOf, setLang, t as say } from './lang.js'
 import { ver } from './version.js'
 import { failed } from './words.js'
 /** @import { Calls, Fail } from '../protocol.ts' */
+/** @import { Lang } from './lang.js' */
 
 // 网页不在 Orca 里，深浅色跟着系统
 const dark = matchMedia('(prefers-color-scheme: dark)'), paint = () => { document.documentElement.classList.toggle('dark', dark.matches); document.documentElement.classList.toggle('light', !dark.matches) }
@@ -13,15 +15,19 @@ let pass = '', idleMs = 0, seen = 0, misses = 0
 let gone = false
 export const isGone = () => gone
 const where = () => (location.pathname.endsWith('/mail.html') ? 'mail' : 'settings')
+/** 换成这种话，标题和读屏用的语言一起换。 @param {Lang} to */
+export function speak(to) { setLang(to); document.documentElement.lang = lang() === 'zh' ? 'zh-CN' : 'en'; if (where() === 'settings') document.title = say('web.title') }
+// 说哪种话由后台定，打开这一页的网址里带着；没带（人直接打开的）就看浏览器的
+const given = new URLSearchParams(location.hash.slice(1)).get('lang'); speak(given === 'zh' || given === 'en' ? given : langOf(navigator.language))
 /** 失效时还要多说的一句，由页面自己给。 @type {() => string} */
 let more = () => ''
 /** @param {() => string} f */
 export const onLeave = (f) => { more = f }
-/** 口令没用了（太久没动、Orca 重开过，或者网页是直接打开的）。 @param {string} why @param {string} [text] */
-function leave(why, text = '这个网页失效了，请从 Orca 的邮件面板重新打开') {
+/** 口令没用了（太久没动、Orca 重开过，或者网页是直接打开的）。 @param {string} why @param {() => string} [text] */
+function leave(why, text = () => say('web.gone')) {
   if (gone) return
   gone = true; pass = ''; console.warn(`[邮件] 网页失效：${why}`)
-  const app = document.getElementById('app'); if (app) draw(app, html`<main class="gone" data-key="gone">${where() === 'settings' ? html`<div class="brand-name">邮件设置${ver('')}</div>` : ''}<div>${text}</div>${more() ? html`<div>${more()}</div>` : ''}</main>`)
+  const app = document.getElementById('app'); if (app) draw(app, html`<main class="gone" data-key="gone">${where() === 'settings' ? html`<div class="brand-name">${say('web.title')}${ver('')}</div>` : ''}<div>${text}</div>${more() ? html`<div>${more()}</div>` : ''}</main>`)
 }
 /** 读地址里 # 后面的东西，先把钥匙从地址里抹掉，再拿它换口令。 @returns {Promise<URLSearchParams | null>} */
 export async function login() {
@@ -30,7 +36,7 @@ export async function login() {
   q.delete('key'); history.replaceState(null, '', `${location.pathname}${q.size > 0 ? `#${q}` : ''}`)
   try {
     const r = await fetch('login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }), x = await r.json()
-    if (!r.ok) { leave(`钥匙没通过，状态 ${r.status} ${x.why ?? ''}`, x.why === 'key-used' ? '这个链接已经用过一次。为了安全，两次都作废了，请从 Orca 的邮件面板重新打开' : undefined); return null }
+    if (!r.ok) { leave(`钥匙没通过，状态 ${r.status} ${x.why ?? ''}`, x.why === 'key-used' ? () => say('web.used') : undefined); return null }
     pass = x.pass; idleMs = x.idleMs; seen = Date.now()
   } catch (e) { console.error(`[邮件] 换口令时没连上后台 ${/** @type {any} */ (e)?.cause?.code ?? ''}`, e); leave('没连上后台'); return null }
   return q

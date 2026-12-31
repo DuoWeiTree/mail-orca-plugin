@@ -6,6 +6,7 @@ import type { AccountInput, Door, Every, Provider, SavedAccount, Settings } from
 import { MailError } from './fail.ts'
 import { describeError, errorCode, type Log } from './log.ts'
 import { VAULT_TIMEOUT, type Late } from './vault.ts'
+import { isChoice } from '../ui/lang.js'
 import { PRESETS } from './providers.ts'
 
 export type Secrets = {
@@ -37,6 +38,7 @@ type Stored = {
   cleanup: string[]
 }
 export const DEFAULTS: Settings = {
+  language: 'auto',
   mode: 'silent', every: 15, bot: null, eventAccounts: [], confirmed: false,
   filter: { junk: true, bounce: true, list: true, ads: true, system: true, notToMe: true, stranger: false, allow: [], block: [] },
   batch: { max: 5, waitMinutes: 2, perSenderHour: 5 }
@@ -56,7 +58,7 @@ const isProvider = (x: unknown): x is Provider => x === 'other' || (text(x) && O
 
 /** 设置不对就抛错，不悄悄改成别的。 */
 export function checkSettings(s: Settings): Settings {
-  const ok = (s.mode === 'silent' || s.mode === 'event') && [0, 5, 15, 30, 60].includes(s.every) &&
+  const ok = isChoice(s.language) && (s.mode === 'silent' || s.mode === 'event') && [0, 5, 15, 30, 60].includes(s.every) &&
     (s.bot === null || (text(s.bot?.id) && text(s.bot.name))) && texts(s.eventAccounts) && s.eventAccounts.length <= MAX_WATCHED && typeof s.confirmed === 'boolean' &&
     (['junk', 'bounce', 'list', 'ads', 'system', 'notToMe', 'stranger'] as const).every((k) => typeof s.filter?.[k] === 'boolean') && texts(s.filter.allow) && texts(s.filter.block) &&
     whole(s.batch?.max, 1, 20) && whole(s.batch.waitMinutes, 1, 30) && whole(s.batch.perSenderHour, 1, 20)
@@ -67,17 +69,20 @@ export function checkSettings(s: Settings): Settings {
 const orSilent = (s: Settings): Settings => (s.mode === 'event' && s.eventAccounts.length === 0 ? { ...s, mode: 'silent' } : s)
 /** 只留认识的那几项，别的丢掉。 */
 export const mergeSettings = (old: Settings, next: Partial<Settings>): Settings => checkSettings({
-  mode: next.mode ?? old.mode, every: (next.every ?? old.every) as Every, bot: next.bot === undefined ? old.bot : next.bot && { id: next.bot.id, name: next.bot.name },
+  language: next.language ?? old.language, mode: next.mode ?? old.mode, every: (next.every ?? old.every) as Every, bot: next.bot === undefined ? old.bot : next.bot && { id: next.bot.id, name: next.bot.name },
   eventAccounts: Array.isArray(next.eventAccounts) ? [...new Set(next.eventAccounts)] : next.eventAccounts ?? old.eventAccounts, confirmed: next.confirmed ?? old.confirmed, filter: { ...old.filter, ...next.filter }, batch: { ...old.batch, ...next.batch }
 })
 
-function parse(raw: string): Stored {
+function parse(raw: string, log: Log): Stored {
   const x = JSON.parse(raw) as Partial<Stored> | null
   if (x?.version !== 1) throw new Error('版本不认识')
   if (!Array.isArray(x.accounts)) throw new Error('没有账号列表')
   for (const a of x.accounts) if (![a?.id, a?.name, a?.addr, a?.sender, a?.login, a?.sentFolder].every(text) || !isProvider(a.provider) || !isDoor(a.imap) || !isDoor(a.smtp)) throw new Error('账号信息不完整')
   for (const a of x.accounts) a.name = cleanLine(a.name, NAME_MAX) || cleanLine(a.addr, NAME_MAX)
-  return { version: 1, accounts: x.accounts, settings: mergeSettings(DEFAULTS, x.settings ?? {}), cleanup: Array.isArray(x.cleanup) ? x.cleanup.filter(text) : [] }
+  // 语言写得不认识，只退回这一项：为它把邮箱和收信方式都清掉不值得
+  const said: unknown = x.settings?.language, odd = said !== undefined && !isChoice(said)
+  if (odd) log.warn('config.odd_language', { got: (JSON.stringify(said) ?? '').slice(0, 40), then: '当成 auto，别的设置照旧' })
+  return { version: 1, accounts: x.accounts, settings: mergeSettings(DEFAULTS, { ...x.settings, ...(odd ? { language: 'auto' as const } : {}) }), cleanup: Array.isArray(x.cleanup) ? x.cleanup.filter(text) : [] }
 }
 
 /** 密码：去掉粘贴时常带进来的空白和看不见的字符。 */
@@ -131,6 +136,8 @@ export function createConfig({ dir, secrets, log, vouchRetry, onChecked }: {
   /** 用过的密码留在内存里，不用每次连接都去问系统密码库。 */
   const known = new Map<string, string>()
   let now: Stored = { version: 1, accounts: [], settings: DEFAULTS, cleanup: [] }
+  /** 读到的设置是 0.1.4 或更早写的（没有语言这一项），而且加过邮箱。 */
+  let upgraded = false
   let queue: Promise<unknown> = Promise.resolve()
   /** 切静默时在后面慢慢记的那几笔。 */
   let recording: Promise<void> = Promise.resolve()
@@ -277,7 +284,8 @@ export function createConfig({ dir, secrets, log, vouchRetry, onChecked }: {
         return
       }
       try {
-        now = parse(raw)
+        now = parse(raw, log)
+        upgraded = now.accounts.length > 0 && (JSON.parse(raw) as { settings?: Partial<Settings> }).settings?.language === undefined
       } catch (e) {
         const kept = path.join(dir, `config.broken-${Date.now()}.json`)
         log.error('config.broken', { file, kept, error: describeError(e) })
@@ -293,6 +301,7 @@ export function createConfig({ dir, secrets, log, vouchRetry, onChecked }: {
     account: (id: string) => { const a = now.accounts.find((x) => x.id === id); return a ? plain(a) : null },
     memoryOnly: (id: string) => now.accounts.find((a) => a.id === id)?.secretRef === null,
     settings: view,
+    upgraded: () => upgraded,
     /** 副驾驶停着、在等核对，还是不再试了；null 是没有这回事。 */
     eventCheck: () => (hold && now.settings.mode === 'event' ? (hold.gaveUp ? 'gave-up' as const : 'checking' as const) : null),
     stop: release,
@@ -394,6 +403,7 @@ export function createConfig({ dir, secrets, log, vouchRetry, onChecked }: {
     /** 全部清掉。文件写不了也要把密码删掉：人要的就是立刻删除。 */
     wipe: () => alone(async () => {
       known.clear()
+      upgraded = false
       await recording // 还没记完的先记完，不然删了又写回来
       // 以前坏掉、留着没删的设置文件：里面记着密码的编号，密码还在加密存储里
       const lost: string[] = []

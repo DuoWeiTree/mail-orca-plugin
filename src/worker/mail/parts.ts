@@ -1,6 +1,7 @@
 // 看一封信分几段：哪一段是要显示的文字，哪些是附件。只看结构，不取内容。
 import type { MailFile } from '../../protocol.ts'
 import type { TextPart } from '../store.ts'
+import { t } from '../../ui/lang.js'
 import { oneLine } from './decode.ts'
 import type { Structure } from './lib.ts'
 
@@ -22,7 +23,7 @@ export function partsOf(root: Structure | undefined): { text: TextPart | null; h
     if (p.type.startsWith('multipart/')) return
     // 嵌在网页信里的小图标不算附件
     if (p.type.startsWith('image/') && inside === 'multipart/related' && p.disposition !== 'attachment') return
-    const usual = p.type === 'message/rfc822' ? '转来的邮件.eml' : p.type === 'text/calendar' ? '日程.ics' : `附件 ${files.length + 1}`
+    const usual = p.type === 'message/rfc822' ? t('file.mail') : p.type === 'text/calendar' ? t('file.event') : t('file.numbered', { n: files.length + 1 })
     // 字节数是编码后的；base64 每 4 个字节是 3 个，每 76 个字节还有一个换行
     files.push({ part, name: oneLine(name ?? '') || usual, size: Math.max(0, Math.round((p.size ?? 0) * (p.encoding?.toLowerCase() === 'base64' ? 0.75 * (76 / 78) : 1))) })
   }

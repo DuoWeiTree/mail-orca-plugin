@@ -8,6 +8,7 @@ import { MailError } from '../fail.ts'
 import type { Log } from '../log.ts'
 import { filesOf, people, type MailRow, type Store } from '../store.ts'
 import { oneLine } from './decode.ts'
+import { joined, lang, t } from '../../ui/lang.js'
 import { withPerson, wroteTo } from './people.ts'
 
 /** 附件：电脑上的文件（path），或者原信里的（mail + part），发送时再取。 */
@@ -69,7 +70,7 @@ export function createDrafts(d: { log: Log; store: Store; dir: string; accounts:
     return { to: tos, cc: all ? addresses(people(m.ccs).filter((p) => !mine(p)).map((p) => p.addr)).filter((a) => !tos.includes(a)) : [] }
   }
   const prefixed = (subject: string, kind: 'Re' | 'Fwd') => ((kind === 'Re' ? /^\s*(re|回复|答复)\s*[:：]/i : /^\s*(fwd?|转发)\s*[:：]/i).test(subject) ? subject : `${kind}: ${subject}`)
-  const people2 = (json: string) => people(json).map((p) => (p.name ? `${p.name} <${p.addr}>` : p.addr)).join('、')
+  const people2 = (json: string) => joined(people(json).map((p) => (p.name ? `${p.name} <${p.addr}>` : p.addr)))
 
   return {
     show, row, get, put, folder,
@@ -136,7 +137,7 @@ export function createDrafts(d: { log: Log; store: Store; dir: string; accounts:
       let r = blank(me)
       if (i.kind === 'forward') {
         const when = new Date(m.at)
-        const head = `---------- 转发的邮件 ----------\n发件人：${m.fromName ? `${m.fromName} <${m.fromAddr}>` : m.fromAddr}\n时间：${when.toLocaleString('zh-CN', { hour12: false })}\n主题：${m.subject}\n收件人：${people2(m.tos)}${m.ccs === '[]' ? '' : `\n抄送：${people2(m.ccs)}`}\n\n`
+        const head = `${[t('fwd.head'), t('fwd.from', { s: m.fromName ? `${m.fromName} <${m.fromAddr}>` : m.fromAddr }), t('fwd.at', { s: when.toLocaleString(lang() === 'zh' ? 'zh-CN' : 'en-US', lang() === 'zh' ? { hour12: false } : { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' }) }), t('fwd.subject', { s: m.subject }), t('fwd.to', { s: people2(m.tos) }), ...(m.ccs === '[]' ? [] : [t('fwd.cc', { s: people2(m.ccs) })])].join('\n')}\n\n`
         r = { ...r, subject: prefixed(m.subject, 'Fwd'), text: `\n\n${head}${text(m) ?? m.snippet}`, files: JSON.stringify(filesOf(m.files).map((f): Attached => ({ id: `f_${randomBytes(4).toString('hex')}`, name: f.name, size: f.size, mail: m.id, part: f.part }))) }
       } else {
         const { to, cc } = answerTo(m, i.kind === 'reply-all', me.addr.toLowerCase())
@@ -230,7 +231,7 @@ export function createDrafts(d: { log: Log; store: Store; dir: string; accounts:
       fs.writeFileSync(at, data, { flag: i.seq === 0 ? 'w' : 'a', mode: 0o600 })
       const size = had + data.length
       if (i.last) {
-        const next: DraftRow = { ...r, touched: 1, files: JSON.stringify([...attachedOf(r), { id: `f_${randomBytes(4).toString('hex')}`, name: oneLine(i.name).replace(/[\\/]/g, '_') || '附件', size, path: at, mtime: fs.statSync(at).mtimeMs } satisfies Attached]), at: Date.now() }
+        const next: DraftRow = { ...r, touched: 1, files: JSON.stringify([...attachedOf(r), { id: `f_${randomBytes(4).toString('hex')}`, name: oneLine(i.name).replace(/[\\/]/g, '_') || t('file.usual'), size, path: at, mtime: fs.statSync(at).mtimeMs } satisfies Attached]), at: Date.now() }
         put(next)
         mine(next)
       }

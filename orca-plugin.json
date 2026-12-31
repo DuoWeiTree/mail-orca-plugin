@@ -1,8 +1,8 @@
 {
   "manifestVersion": 2,
   "id": "mail",
-  "name": "邮件",
-  "version": "0.1.4",
+  "name": "邮件 Mail",
+  "version": "0.2.0",
   "description": "在 Orca 里收信、看信、回信。会连接你填的邮箱服务器（IMAP 和 SMTP）；AI 只能看信和写草稿，发信要你自己点。 Receive, read and answer email in Orca. It connects to the mail servers you enter (IMAP and SMTP); AI can only read mail and write drafts, and you press Send yourself.",
   "license": "MIT",
   "icon": "images/icon.webp",
@@ -19,12 +19,12 @@
   "main": "src/worker.ts",
   "contributes": {
     "statusBarItems": [
-      { "id": "status", "icon": "file-text", "tone": "neutral", "tooltip": "邮件：还没有添加邮箱", "command": "open" }
+      { "id": "status", "icon": "file-text", "tone": "neutral", "tooltip": "邮件：还没有添加邮箱 / Mail: No mailbox yet", "command": "open" }
     ],
     "panels": [
-      { "id": "mail", "title": "邮件", "icon": { "path": "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M3 7l9 6 9-6" }, "entry": "src/ui/panel.html", "ui": "html", "whenHidden": "keep" }
+      { "id": "mail", "title": "邮件 Mail", "icon": { "path": "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M3 7l9 6 9-6" }, "entry": "src/ui/panel.html", "ui": "html", "whenHidden": "keep" }
     ],
-    "commands": [{ "id": "open", "title": "邮件：打开面板" }]
+    "commands": [{ "id": "open", "title": "邮件：打开面板 / Mail: Open panel" }]
   },
   "capabilities": [{ "kind": "secrets:own" }]
 }

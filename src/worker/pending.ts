@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Ended, Id, Pending } from '../protocol.ts'
+import type { Key } from '../ui/lang.js'
 import { MailError } from './fail.ts'
 import { describeError, errorCode, type Log } from './log.ts'
 
@@ -58,7 +59,7 @@ export function createPending({ log, keep, onChange }: { log: Log; /** 多久没
     plan()
     if (gone > 0) onChange()
   }
-  const drop = (which: (p: Kept) => boolean, why: string, how: 'dropped' | 'refused' = 'dropped') => {
+  const drop = (which: (p: Kept) => boolean, /** 哪一句的名字，网页上会显示。 */ why: Key | '人点了不做', how: 'dropped' | 'refused' = 'dropped') => {
     let gone = 0
     for (const [k, p] of all) if (!p.busy && which(p)) { all.delete(k); gone++; end(p, how, how === 'dropped' ? why : ''); log.info('pending.dropped', { id: p.id, kind: p.kind, account: p.account, by: p.by, how, why }) }
     if (gone > 0) { plan(); onChange() }
@@ -103,7 +104,7 @@ export function createPending({ log, keep, onChange }: { log: Log; /** 多久没
         onChange()
       }
     },
-    drop: (which: (p: Kept) => boolean, why: string) => drop(which, why),
+    drop: (which: (p: Kept) => boolean, why: Key) => drop(which, why),
     list: (): Pending[] => [...all.values()].map(plain),
     /** 给一个网页看的：只有它自己提的那几张和结果。别处提的只说有几件，不说是什么，免得网页催人去点别的程序提的事。 */
     listFor(by: string): { pending: Pending[]; elsewhere: number; ended: Ended[] } {

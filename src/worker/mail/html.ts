@@ -1,4 +1,6 @@
 // 把 HTML 信变成文字：链接写出真实地址，隐藏的字去掉并说明，引用的旧邮件分开放。只扫一遍，不建整棵树。
+import { t } from '../../ui/lang.js'
+
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
 const RAW = new Set(['script', 'style', 'title', 'noscript', 'template', 'textarea', 'xmp', 'iframe'])
 const BLOCK = new Set(['address', 'article', 'aside', 'blockquote', 'center', 'dd', 'div', 'dl', 'dt', 'fieldset', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'tr', 'ul'])
@@ -279,7 +281,7 @@ export function htmlToText(raw: string): { text: string; quoted: string | null; 
     const up = top()
     const node: Node = { tag, id: a.id ?? '', classes: a.class ? a.class.slice(0, 500).split(/\s+/).filter(Boolean).slice(0, 10) : [], up: up?.node ?? null }
     const look = lookOf(tag, a, styleOf(node, a, sheet), up?.look ?? SEEN)
-    if (tag === 'img') { if (a.alt?.trim() && !look.gone) add(`[图片：${a.alt.trim().slice(0, 100)}]`); continue }
+    if (tag === 'img') { if (a.alt?.trim() && !look.gone) add(t('pic', { s: a.alt.trim().slice(0, 100) })); continue }
     if (tag === 'a') closeTo('a') // 链接不能套链接，浏览器也是这样收的
     if (BLOCK.has(tag)) line()
     if (tag === 'li') add('• ')

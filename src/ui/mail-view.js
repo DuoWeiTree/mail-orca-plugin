@@ -1,6 +1,7 @@
 // 「看原样」：把信里的网页代码收拾干净，放进一层隔离的框里。外人写的代码只在这一处当网页显示，别的地方一律当文字。
 // 三道拦：先删掉会动的东西；再放进不许跑脚本、和外面不同源的框；框里再写明规则，除了图片什么都不许加载，图片也要人点了才加载。
 import { html, longTime, nameOf } from './common.js'
+import { joined, parts, t as say } from './lang.js'
 import { failText } from './words.js'
 /** @import { Fail, Mail } from '../protocol.ts' */
 /** @typedef {{ mail: Mail | null; html: string | null; images: number; show: boolean; fail: Fail | null; cut: boolean; lies: Lie[]; plain: boolean }} View */
@@ -45,7 +46,7 @@ export function clean(code, images, inline = {}) {
     const to = target(a.getAttribute('href')); if (!to) { a.removeAttribute('href'); continue }
     a.setAttribute('href', to.href); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); a.removeAttribute('title')
     const text = a.textContent?.trim() ?? '', host = to.protocol === 'mailto:' ? to.pathname : to.host, says = /(?:https?:\/\/)?((?:[\w-]+\.)+[a-z]{2,})/i.exec(text)?.[1]?.toLowerCase(), lie = to.protocol !== 'mailto:' && says && says !== to.hostname && !to.hostname.endsWith(`.${says}`) && !to.hostname.endsWith(says.replace(/^www\./, '.'))
-    const tag = doc.createElement('span'); tag.textContent = lie ? ` ⚠ 实际去 ${host} ` : ` [${host}] `
+    const tag = doc.createElement('span'); tag.textContent = lie ? say('view.lie', { host }) : ` [${host}] `
     if (lie && lies.length < 20 && !lies.some((x) => x.says === says && x.host === host)) lies.push({ says, host })
     tag.setAttribute('style', TAG + (lie ? 'color:#B42318!important;font-weight:700!important' : 'color:#667085!important')); if (says !== to.hostname || lie) a.after(tag)
   }
@@ -59,7 +60,7 @@ export function clean(code, images, inline = {}) {
 /** 框是空的，信由 mail.js 放进去。 @param {View} v */
 export function page(v) {
   const m = v.mail; if (!m) return html`<main class="mail-wait" data-key="wait">${v.fail ? failText(v.fail) : html`<span class="spinner"></span>`}</main>`
-  return html`<main class="mail-page" data-key="page"><header class="mail-head"><h1 class="mail-title">${m.subject.trim() || '（没有主题）'}</h1><div class="mail-line">${nameOf(m.from)}${m.from.name.trim() ? ` <${m.from.addr}>` : ''} · ${longTime(m.at)}</div><div class="mail-line">收件：${m.to.map(nameOf).join('、')}${m.cc.length > 0 ? `　抄送：${m.cc.map(nameOf).join('、')}` : ''}</div></header>
-    ${v.html === null ? html`<div class="mail-wait" data-key="body">${v.fail ? html`<div>看不了原样：${failText(v.fail)}</div>` : html`<span class="spinner"></span>`}</div>`
-      : html`${v.images > 0 ? html`<div class="mail-bar" data-key="bar"><span>${v.show ? '已加载远程图片' : `${v.images} 张远程图片没有加载。加载后，发件人会知道你看了这封信`}</span>${v.show ? '' : html`<button class="btn btn-sm btn-secondary" type="button" data-act="images">加载图片</button>`}</div>` : ''}${v.lies.length > 0 ? html`<div class="mail-bar mail-lies" role="alert" data-key="lies"><div><div class="mail-lies-title">这封信里的可疑链接</div>${v.lies.map((x) => html`<div class="mail-lie">写着 ${x.says}，实际去 <b>${x.host}</b></div>`)}</div></div>` : ''}${v.plain ? html`<div class="mail-bar" data-key="plain"><span>这封信的排版不正常，只显示文字</span></div>` : ''}${v.cut ? html`<div class="mail-bar" data-key="cut"><span>这封信太长，只显示了前面一截</span></div>` : ''}${v.plain ? html`<pre class="mail-plain" data-key="text">${m.text}</pre>` : html`<iframe class="mail-frame" id="frame" data-key="frame-${v.show}" title="邮件原样" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>`}`}</main>`
+  return html`<main class="mail-page" data-key="page"><header class="mail-head"><h1 class="mail-title">${m.subject.trim() || say('noSubject')}</h1><div class="mail-line">${nameOf(m.from)}${m.from.name.trim() ? ` <${m.from.addr}>` : ''} · ${longTime(m.at)}</div><div class="mail-line">${say(m.cc.length > 0 ? 'view.toCc' : 'view.to', { s: joined(m.to.map(nameOf)), cc: joined(m.cc.map(nameOf)) })}</div></header>
+    ${v.html === null ? html`<div class="mail-wait" data-key="body">${v.fail ? html`<div>${say('view.fail', { why: failText(v.fail) })}</div>` : html`<span class="spinner"></span>`}</div>`
+      : html`${v.images > 0 ? html`<div class="mail-bar" data-key="bar"><span>${v.show ? say('view.loaded') : say('view.images', { n: v.images })}</span>${v.show ? '' : html`<button class="btn btn-sm btn-secondary" type="button" data-act="images">${say('view.load')}</button>`}</div>` : ''}${v.lies.length > 0 ? html`<div class="mail-bar mail-lies" role="alert" data-key="lies"><div><div class="mail-lies-title">${say('view.lies')}</div>${v.lies.map((x) => html`<div class="mail-lie">${parts('view.says', { says: x.says, host: html`<b>${x.host}</b>` })}</div>`)}</div></div>` : ''}${v.plain ? html`<div class="mail-bar" data-key="plain"><span>${say('view.plain')}</span></div>` : ''}${v.cut ? html`<div class="mail-bar" data-key="cut"><span>${say('view.cut')}</span></div>` : ''}${v.plain ? html`<pre class="mail-plain" data-key="text">${m.text}</pre>` : html`<iframe class="mail-frame" id="frame" data-key="frame-${v.show}" title="${say('view.frame')}" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>`}`}</main>`
 }

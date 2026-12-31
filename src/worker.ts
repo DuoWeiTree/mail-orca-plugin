@@ -27,8 +27,10 @@ import { createSessions } from './worker/mail/sessions.ts'
 import { tidyStore } from './worker/mail/sync.ts'
 import { createTrash } from './worker/mail/trash.ts'
 import { usesOf } from './worker/mail/folders.ts'
+import { createLanguage, systemLocale } from './worker/language.ts'
 import { createWatcher } from './worker/mail/watcher.ts'
 import { DOMESTIC, guess } from './worker/providers.ts'
+import { lang, t } from './ui/lang.js'
 import { statusItem, type StatusItem } from './worker/status-bar.ts'
 import { brokenFiles, openStore } from './worker/store.ts'
 import { listBots } from './worker/system/bots.ts'
@@ -111,6 +113,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     }, TELL_EVERY)
   }
 
+  /** 界面、状态栏、写给 bot 的信用哪种话。 */
+  const language = createLanguage({ log, choice: () => config.settings().language, upgraded: config.upgraded, note: store.note, putNote: store.putNote, system: () => systemLocale(system), onChange: () => changed() })
+
   /** 给 AI 用的技能。人点过「安装」才往技能文件夹里放。 */
   const skill = createSkill({ source: path.resolve(import.meta.dirname, '../skills', SKILL), home, choice: path.join(dataDir, 'ai-skill.json'), record: path.join(dataDir, 'agent', 'skill.json'), log })
 
@@ -169,7 +174,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const { mode, bot } = config.settings()
       if (bot?.id !== gone) { log.info('handoff.not_fallen_back', { gone, mode, bot: bot?.id ?? null, why: '这期间人已经换过了' }); return false }
       await config.saveSettings({ mode: 'silent' })
-      pending.drop((p) => p.kind === 'event', '原来的 bot 不在了，已改回静默')
+      pending.drop((p) => p.kind === 'event', 'drop.botGone')
       watcher.refresh()
       checker.plan()
       changed()
@@ -198,7 +203,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   function state(): State {
     const c = drafts.count()
     const n = gate.counts()
-    return { rev, version, skill: { ...skill.view(), hint: skill.chosen() === null }, accounts: accounts(), settings: running(), eventCheck: config.eventCheck(), hushing: hushing > 0 && (config.settings().mode === 'event' || config.eventCheck() !== null), handoff: post.state(), drafts: c.n - c.out, aiDrafts: c.ai, outbox: c.out, blocked: n.blocked, blockedCodes: n.codes, pending: pending.list(), trashed: trash.count(), broken }
+    return { rev, version, lang: lang(), skill: { ...skill.view(), hint: skill.chosen() === null }, accounts: accounts(), settings: running(), eventCheck: config.eventCheck(), hushing: hushing > 0 && (config.settings().mode === 'event' || config.eventCheck() !== null), handoff: post.state(), drafts: c.n - c.out, aiDrafts: c.ai, outbox: c.out, blocked: n.blocked, blockedCodes: n.codes, pending: pending.list(), trashed: trash.count(), broken }
   }
 
   // ---------- 账号 ----------
@@ -283,7 +288,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       else {
         await keep()
         log.info('account.saved_at_once', { account: old.id, by, changes, password: password !== '', why: '只改了不用确认的几样' })
-        pending.drop((p) => p.kind === 'change' && p.account === old.id, '同一个邮箱又改了一次')
+        pending.drop((p) => p.kind === 'change' && p.account === old.id, 'drop.changed')
       }
       return state()
     })
@@ -296,7 +301,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     await config.removeAccount(id)
     store.retire([id])
     if (mode === 'event' && config.settings().mode === 'silent') { log.info('event.no_accounts', { then: '最后一个参加的邮箱删掉了，改成静默' }); gate.arm([]); closeDesk(bot); checker.plan() }
-    pending.drop((p) => p.account === id || p.kind === 'event', '邮箱删掉了') // 副驾驶那张卡上写着有哪些邮箱，也就不准了
+    pending.drop((p) => p.account === id || p.kind === 'event', 'drop.removed') // 副驾驶那张卡上写着有哪些邮箱，也就不准了
     watcher.refresh()
     sessions.release(id)
     sessions.drop(id)
@@ -336,6 +341,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const before = config.settings()
     await config.saveSettings(next)
     const now = config.settings()
+    if (now.language !== before.language) language.settle('人改了设置')
     if (now.mode === 'event') {
       gate.arm(taking())
       gate.drop('这个邮箱不再参加', before.eventAccounts.filter((id) => !now.eventAccounts.includes(id)))
@@ -348,7 +354,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (next.every !== undefined || now.mode !== before.mode) checker.plan()
     if (next.mode === 'silent' || now.mode !== before.mode || (now.mode === 'event' && (next.mode !== undefined || next.bot !== undefined))) post.retry()
     else post.kick()
-    log.info('settings.saved', { mode: now.mode, every: now.every, bot: now.bot?.id ?? null, watched: taking().length, batch: now.batch, stranger: now.filter.stranger })
+    log.info('settings.saved', { language: now.language, mode: now.mode, every: now.every, bot: now.bot?.id ?? null, watched: taking().length, batch: now.batch, stranger: now.filter.stranger })
     changed()
   }
   handle('settings.save', async (input, from) => {
@@ -373,7 +379,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       // 面板上点「副驾驶」重新打开，那一下就是人点的，不再问一遍。bot 和邮箱得还是上次确认过的
       if (asks.length === 0 || (from === null && before.confirmed && asks.every((k) => k === 'mode.event'))) {
         // 名单改回了现在的样子，等着点的那张也就不要了
-        if (eventAccounts || mode === 'silent' || changes.some((k) => /^(mode|eventAccounts)\./.test(k))) pending.drop((p) => p.kind === 'event', '收信方式又改过了')
+        if (eventAccounts || mode === 'silent' || changes.some((k) => /^(mode|eventAccounts)\./.test(k))) pending.drop((p) => p.kind === 'event', 'drop.mode')
         await saveSettings({ ...rest, ...(mode && { mode }), ...(eventAccounts && { eventAccounts }) }) // bot 没换；网页报的名字不要
         log.info('settings.saved_at_once', { by, changes })
         return state()
@@ -517,7 +523,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   // ---------- 本机网页 ----------
   const web = createWeb({ log, times, ui: path.resolve(import.meta.dirname, 'ui'), run: async (name, input, from) => { const r = await answers.get(name)!(input, from); return isState(r) ? { ...r, ...pending.listFor(from.by) } : r },
     // 钥匙被用了两次，分不清哪个是人：先登进来的那个提的，也不等人点了
-    onReused: (by) => pending.drop((p) => p.by === by, '提它的网页钥匙被用了两次') })
+    onReused: (by) => pending.drop((p) => p.by === by, 'drop.key') })
   handle('web.open', async ({ page, mail, why }) => {
     if (!['accounts', 'filter', 'blocked', 'mailbox'].includes(page)) throw new MailError('bad-input', 'PAGE', '没有这个网页')
     const url = page === 'mailbox' ? await web.link('mail', { mail: reader.get(mail ?? '').id }) : await web.link('settings', { page, ...(why === 'code' && { why }) })
@@ -553,6 +559,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (++uiErrors <= 30) log.error('ui.error', { where: String(where).slice(0, 20), code: code === undefined ? undefined : String(code).slice(0, 60), what: String(what).slice(0, 1500), ...(uiErrors === 30 ? { then: '这一分钟太多了，后面的不记' } : {}) })
     return { ok: true }
   })
+  handle('ui.locale', ({ locale, from }) => { language.heard(locale, from === 'browser' ? 'browser' : 'orca'); return { ok: true } })
   /** 面板和网页打开时，或者后台换了一版时，报一次自己那份文件是哪一版。 */
   let versionMinute = 0
   let versionTimes = 0
@@ -568,13 +575,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
   /** 状态栏那一项、命令面板里的「打开面板」。插件自己没有这个本事，要请 Orca 的命令来开。 */
   orca.commands.register('open', async () => {
-    const tell = '也可以直接点右侧边栏的「邮件」图标'
     try {
       // 从不同地方装的，插件的全名不一样，所以先问 Orca
       const { plugins } = await askOrca(system, ['plugin', 'list'], '查插件的全名', 15_000)
       const mine = (Array.isArray(plugins) ? plugins as { pluginKey?: unknown; status?: unknown }[] : []).filter((p) => /(^|[./])mail$/.test(String(p.pluginKey)))
       const key = (mine.find((p) => p.status === 'running') ?? mine[0])?.pluginKey
-      if (!key) { log.error('panel.open_failed', { because: '插件列表里没有它' }); return `面板没打开。${tell}` }
+      if (!key) { log.error('panel.open_failed', { because: '插件列表里没有它' }); return t('open.icon') }
       await askOrca(system, ['plugin', 'open', String(key), '--panel', 'mail'], '打开面板', 15_000)
       return statusItem(state(), { failed: 0, unsure: 0, sending: 0 }).tooltip
     } catch (e) {
@@ -584,10 +590,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       log.error('panel.open_failed', { code: errorCode(e), said, error: describeError(e) })
       // 从状态栏点的，这句回答 Orca 不显示，所以在那一项上写一会儿
       clearTimeout(hintTimer)
-      hint = { id: 'status', text: alone ? '先打开一个项目' : '面板没打开', tone: 'warning', tooltip: `邮件：面板没打开。${alone ? '先点开左边任意一个项目或 bot，再点一次' : tell}` }
+      hint = { id: 'status', text: t(alone ? 'bar.shutAlone' : 'bar.shut'), tone: 'warning', tooltip: t('bar', { s: t(alone ? 'open.alone' : 'open.icon') }) }
       hintTimer = setTimeout(() => { hint = null; changed() }, times.hint)
       changed()
-      return `面板没打开${alone ? '：先点开左边任意一个 bot 或项目，再点一次' : ''}。${tell}`
+      return t(alone ? 'open.aloneMore' : 'open.icon')
     }
   })
   handle('skill.set', ({ install }) => {
@@ -604,12 +610,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     closeDesk(bot) // 不等：Orca 不回话时，别的设置都排在后面
     await config.wipe()
     store.retire(gone)
-    pending.drop(() => true, '本机数据清掉了')
+    pending.drop(() => true, 'drop.wiped')
     watcher.refresh()
     files.forget()
     for (const id of gone) sessions.drop(id)
     await Promise.all(gone.map((id) => checker.removed(id))) // 等正在收的停下再清
     store.wipe()
+    language.wiped()
     broken = brokenFiles(dataDir)
     for (const dir of ['drafts', 'outbox', 'picker', 'handoff', 'logs']) fs.rmSync(path.join(dataDir, dir), { recursive: true, force: true })
     post.retry()
@@ -635,7 +642,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   // ---------- 开始 ----------
   const started = Date.now()
-  config.load().finally(settingsRead).then(() => {
+  config.load().then(language.start).finally(settingsRead).then(() => {
     if (stopped) return
     begun = true
     broken = brokenFiles(dataDir)

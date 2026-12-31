@@ -1,5 +1,6 @@
 // 面板和本机网页共用的：拼网页、图标、时间和大小的说法、悬停提示、轻提示。上半部分不碰页面，自动测试直接用。
 // 拼网页和「只改有变化的地方」两段照钉钉插件的 src/ui/common.js。
+import { lang, t as say } from './lang.js'
 /** 已经是网页代码的一段，不用再转。 */
 class Raw {
   /** @param {string} s */
@@ -10,8 +11,8 @@ class Raw {
 const raw = (s) => new Raw(s)
 const MARKS = /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })
 /** @param {unknown} v @returns {string} */
-const put = (v) => v instanceof Raw ? v.s : Array.isArray(v) ? v.map(put).join('') : v === null || v === undefined || v === false ? '' : String(v).replace(/[&<>"']/g, (c) => MARKS[c] ?? c)
-/** 拼网页。填进去的字一律转义：发件人名、主题、正文、附件名都是外人写的，不能变成网页代码。
+const put = (v) => v instanceof Raw ? v.s : typeof v === 'function' ? put(v()) : Array.isArray(v) ? v.map(put).join('') : v === null || v === undefined || v === false ? '' : String(v).replace(/[&<>"']/g, (c) => MARKS[c] ?? c)
+/** 拼网页。给的是函数就现算：已经显示着的错误要跟着语言换，所以存的是「怎么说」，不是说好的句子。填进去的字一律转义：发件人名、主题、正文、附件名都是外人写的，不能变成网页代码。
  * @param {TemplateStringsArray} s @param {unknown[]} v */
 export const html = (s, ...v) => raw(s.reduce((out, x, i) => out + x + (i < v.length ? put(v[i]) : ''), ''))
 export const ICONS = {
@@ -52,27 +53,29 @@ export const ICONS = {
 const day = (/** @type {number} */ x) => new Date(x).setHours(0, 0, 0, 0)
 const daysAgo = (/** @type {number} */ t, /** @type {number} */ now) => Math.round((day(now) - day(t)) / 86400000)
 /** @param {number} t */
-export const clock = (t) => new Date(t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+export const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 /** 「今天」「昨天」「12 月 28 日」，不是今年的带年份。 @param {number} t @param {number} now */
 export function dayText(t, now = Date.now()) {
   const n = daysAgo(t, now), d = new Date(t)
-  return n === 0 ? '今天' : n === 1 ? '昨天' : `${d.getFullYear() === new Date(now).getFullYear() ? '' : `${d.getFullYear()} 年 `}${d.getMonth() + 1} 月 ${d.getDate()} 日`
+  if (n === 0 || n === 1) return say(n === 0 ? 'time.today' : 'time.yesterday')
+  const m = say('time.months').split(' ')[d.getMonth()]
+  return say(d.getFullYear() === new Date(now).getFullYear() ? 'time.day' : 'time.dayYear', { y: d.getFullYear(), m, d: d.getDate() })
 }
 /** 列表里的时间：今天写几点，再早写哪天。 @param {number} t @param {number} now */
-export const shortTime = (t, now = Date.now()) => (daysAgo(t, now) === 0 ? clock(t) : dayText(t, now).replaceAll(' ', ''))
+export const shortTime = (t, now = Date.now()) => (daysAgo(t, now) === 0 ? clock(t) : lang() === 'en' ? dayText(t, now) : dayText(t, now).replaceAll(' ', ''))
 /** @param {number} t @param {number} now */
 export const longTime = (t, now = Date.now()) => `${dayText(t, now)} ${clock(t)}`
 /** @param {number} t @param {number} now */
-export const ago = (t, now = Date.now()) => (now - t < 60000 ? '刚刚' : now - t < 3600000 ? `${Math.floor((now - t) / 60000)} 分钟前` : longTime(t, now))
+export const ago = (t, now = Date.now()) => (now - t < 60000 ? say('time.now') : now - t < 3600000 ? say('time.minutes', { n: Math.floor((now - t) / 60000) }) : longTime(t, now))
 /** @param {number} n */
-export const sizeText = (n) => (n < 1024 ? `${n} 字节` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`)
+export const sizeText = (n) => (n < 1024 ? say('size.bytes', { n }) : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`)
 /** 显示用的名字：没有名字就用地址。 @param {{ name: string; addr: string }} p */
 export const nameOf = (p) => p.name.trim() || p.addr
 
 /** 自己的邮箱地址、登录名、服务器，给人认的写法：一律小写（大写的 I 和小写的 l 长得一样），有非英文字母的点出来，不然「о」和「o」看不出区别。 @param {string} s */
 export function plainly(s) {
   const all = [...s], at = all.findIndex((c) => c > '\x7f'), low = s.toLowerCase()
-  return at >= 0 ? `${low}（第 ${at + 1} 个字「${all[at]}」不是英文字母）` : /(^|[@.])xn--/.test(low) ? `${low}（域名里有非英文字母）` : low
+  return at >= 0 ? say('odd.letter', { s: low, n: at + 1, c: all[at] }) : /(^|[@.])xn--/.test(low) ? say('odd.domain', { s: low }) : low
 }
 /** 说的是哪个邮箱。有同名的就写地址，不然分不清。 @param {{ accounts: { id: string; name: string; addr: string }[] }} s @param {string} id */
 export const boxName = (s, id) => { const a = s.accounts.find((x) => x.id === id); return !a ? '' : s.accounts.some((x) => x !== a && x.name === a.name) ? plainly(a.addr) : a.name }
@@ -109,7 +112,7 @@ export function toast(text, action) {
 /** 面板里用不了新的复制办法，所以放进一个看不见的框，选中，复制。 @param {string} text @param {string} done */
 export function copy(text, done) {
   const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-999px;top:0'; document.body.append(t); t.select()
-  const ok = document.execCommand('copy'); t.remove(); if (!ok) console.error('没复制成：execCommand 返回 false'); toast(ok ? done : '没复制成')
+  const ok = document.execCommand('copy'); t.remove(); if (!ok) console.error('没复制成：execCommand 返回 false'); toast(ok ? done : say('copy.failed'))
 }
 /** 悬停或用键盘停到带 data-tip 的东西上，显示提示；滚动、点击、按 Esc 就收起。总在 box 里面，不会被切掉。 @param {HTMLElement} box */
 export function tips(box) {

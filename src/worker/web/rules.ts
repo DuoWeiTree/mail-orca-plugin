@@ -42,11 +42,12 @@ export const ACCOUNT: Record<Exclude<keyof AccountInput, 'imap' | 'smtp'> | Door
 }
 
 /** 有方向的拆成两条：打开和关掉、加和去掉，后果不一样。 */
-type SettingKey = 'mode.event' | 'mode.silent' | 'every' | 'bot' | 'eventAccounts.add' | 'eventAccounts.remove' | 'confirmed' | `filter.${keyof Settings['filter']}` | `batch.${keyof Settings['batch']}`
+type SettingKey = 'language' | 'mode.event' | 'mode.silent' | 'every' | 'bot' | 'eventAccounts.add' | 'eventAccounts.remove' | 'confirmed' | `filter.${keyof Settings['filter']}` | `batch.${keyof Settings['batch']}`
 const FILTER = '只影响哪些信交给人确认过的 bot。信都还在收件箱，每小时交多少封另有上限；明确的登录验证码、自动回复始终不交'
 export const SETTINGS: Record<SettingKey, Rule> = {
   'mode.event': ask('新信从此交给 bot 看，第一次和重新开都算'),
   'mode.silent': direct('只会少交，信都还在收件箱'),
+  language: direct('只换界面和说明用的话，信和设置都不动'),
   every: direct('只是隔多久收一次，最少 5 分钟；改成仅手动也只是晚点看到，信都在服务器上'),
   bot: ask('新信从此交给另一个 bot 看'),
   'eventAccounts.add': ask('又多一个邮箱的信交给 bot 看'),
@@ -69,7 +70,7 @@ const needs = (rules: Record<string, Rule>, k: string) => !Object.hasOwn(rules, 
 export const accountChanges = (old: Omit<SavedAccount, 'id'>, next: Omit<SavedAccount, 'id'>): string[] => differ({ ...old, id: null }, { ...next, id: null }, ['imap', 'smtp'])
 /** 变了的那几样，写成确认卡上的字。 */
 export function describeChanges(old: Omit<SavedAccount, 'id'>, next: Omit<SavedAccount, 'id'>, keys: string[]): NonNullable<Pending['changes']> {
-  const door = (d: Door, tls: boolean) => `${d.host}:${d.port}${tls ? (d.tls === 'direct' ? '（SSL/TLS）' : '（STARTTLS）') : ''}`
+  const door = (d: Door, tls: boolean) => `${d.host}:${d.port}${tls ? (d.tls === 'direct' ? ' (SSL/TLS)' : ' (STARTTLS)') : ''}`
   const text = (a: object, k: string) => { const v = (a as Record<string, unknown>)[k]; return typeof v === 'string' ? v : JSON.stringify(v ?? '') }
   return [...new Set(keys.map((k) => k.split('.')[0]!))].map((what) => {
     if (what === 'imap' || what === 'smtp') { const tls = keys.includes(`${what}.tls`); return { what, from: door(old[what], tls), to: door(next[what], tls) } }

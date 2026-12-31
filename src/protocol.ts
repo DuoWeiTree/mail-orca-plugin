@@ -17,6 +17,8 @@
 // - `State.trashed`、`Transfer.part` 是新的；`blocked` 的 `why` 可以给好几个。
 // 更早的（15f7ff5 之后）：`send` 必须带人看到的那一版的 `rev`；`State.broken`；`filter.stranger`；`no-password / HOST_CHANGED`；`auth / HALTED`。
 
+import type { Key } from './ui/lang.js'
+
 export type Id = string // 账号 a_…、邮件 m_…、对话 c_…、草稿 d_…、下载 t_…
 export type Person = { name: string; addr: string }
 
@@ -97,6 +99,8 @@ export type Account = SavedAccount & {
 
 export type Every = 0 | 5 | 15 | 30 | 60
 export type Settings = {
+  /** 0.2.0：界面和写给 bot 的话用哪种。auto 是跟随 Orca。 */
+  language: 'auto' | 'zh' | 'en'
   mode: 'silent' | 'event'
   /** 分钟；0 是仅手动。 */
   every: Every
@@ -132,7 +136,7 @@ export type Pending = {
 /** AI 技能：放没放、放在哪。places 里 at 是写给人看的路径，in 是现在放着，code 是上一次没做成的原因。hint 是面板上要不要提一句。 */
 export type SkillView = { install: boolean; places: { at: string; in: boolean; code: string | null }[]; hint: boolean }
 
-/** 一张确认卡后来怎么样了。dropped 是被别的改动撤掉的，why 写明是什么改动；replaced 是同一件事又提了一次，换成了新卡。 */
+/** 一张确认卡后来怎么样了。dropped 是被别的改动撤掉的，why 是哪一句的名字（lang-zh.js 里 drop. 开头的）；replaced 是同一件事又提了一次，换成了新卡。 */
 export type Ended = { id: Id; how: 'done' | 'refused' | 'expired' | 'dropped' | 'replaced'; why: string }
 
 export type State = {
@@ -140,6 +144,8 @@ export type State = {
   rev: number
   /** 正在运行的后台是哪一版，启动时从 orca-plugin.json 读的；没读到是空的，界面写 v?。 */
   version: string
+  /** 0.2.0：现在用的是哪种话，已经按 settings.language 和 Orca 的界面语言定好了。 */
+  lang: 'zh' | 'en'
   accounts: Account[]
   settings: Settings
   handoff: { waiting: number; lastAt: number | null; /** unread：交过去 15 分钟了，bot 还没看。 */ problem: 'bot-gone' | 'bot-paused' | 'cli' | 'unread' | null }
@@ -240,7 +246,7 @@ export type Transfer = { id: Id; mail: Id; /** 补：是信里的哪个附件；
 export type BlockedWhy = 'junk' | 'bounce' | 'auto-reply' | 'code' | 'list' | 'ads' | 'system' | 'not-to-me' | 'rule'
   // 补：你自己发的；陌生人；切回静默时还没交的
   | 'self' | 'stranger' | 'switched'
-export type Blocked = { mail: Id; from: Person; subject: string; at: number; account: Id; why: BlockedWhy; detail: string; /** 补：放行时能不能选「以后不拦」。 */ always: boolean }
+export type Blocked = { mail: Id; from: Person; subject: string; at: number; account: Id; why: BlockedWhy; /** 哪一句的名字，有参数的后面跟竖线（lang.js 的 reason）；0.1.4 以前存下的是写好的中文。 */ detail: string; /** 补：放行时能不能选「以后不拦」。 */ always: boolean }
 
 /** 补：面板看到哪了。面板重新加载、重开 Orca 以后接着看。 */
 export type Place = {
@@ -253,8 +259,8 @@ export type Place = {
 }
 
 export type Guess =
-  | { ok: true; provider: Provider; label: string; imap: Door; smtp: Door; /** 「密码填什么、去哪拿」。 */ help: string; /** 这一家可能遇到的事。 */ note: string | null }
-  | { ok: false; /** 认出来了，但这个版本不支持。 */ label: string; why: string }
+  | { ok: true; provider: Provider; /** label、help、note、why 都是哪一句的名字，由界面去取。 */ label: Key; imap: Door; smtp: Door; /** 「密码填什么、去哪拿」。 */ help: Key; /** 这一家可能遇到的事。 */ note: Key | null }
+  | { ok: false; /** 认出来了，但这个版本不支持。 */ label: Key; why: Key }
 
 /** 每个请求：传入什么、返回什么。 */
 export type Calls = {
@@ -328,6 +334,8 @@ export type Calls = {
   /** 补：界面自己出的错，记进后台日志。 */
   /** 界面自己那份文件是哪一版。和后台不一样时后台记一条日志。 */
   'ui.version': [{ where: 'panel' | 'settings'; version: string }, { ok: true }]
+  /** 0.2.0：面板打开时，或者 Orca 换了界面语言时，把它告诉后台。browser 是 Orca 没给，用的浏览器的。只有面板有。 */
+  'ui.locale': [{ locale: string; from: 'orca' | 'browser' }, { ok: true }]
   'ui.error': [{ where: 'panel' | 'settings' | 'mail'; what: string; code?: string }, { ok: true }]
   /** 0.1.4：把 AI 技能放进技能文件夹，或者收走。马上生效；哪一处没做成看 State.skill.places。 */
   'skill.set': [{ install: boolean }, State]

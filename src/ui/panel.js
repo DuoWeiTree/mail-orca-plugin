@@ -1,5 +1,6 @@
 // 面板：接人的操作，向后台要东西，画出来。状态都从后台取，面板关掉再打开就重新取一遍，再回到上次看的地方。画面在 panel-view.js。
 import { arrows, copy, draw, tips, toast } from './common.js'
+import { joined, lang, langOf, setLang, t as say } from './lang.js'
 import { ASK_MAX, createRequests } from './rpc.js'
 import { readOwn, tellVersion } from './version.js'
 import { eventReady, failed, failText, skillWhy } from './words.js'
@@ -7,7 +8,7 @@ import { altered, blank, byAi, changes, lastMail, panel, ROW, waiting } from './
 /** @import { Calls, CallName, Conversation, Draft, DraftInput, Fail, Id, Mail, Place } from '../protocol.ts' */
 /** @typedef {{ account: string; to: string; cc: string; bcc: string; subject: string; text: string }} Typed 框里现在的字 */
 
-const { plugin } = /** @type {any} */ (window).orca
+const { orca } = /** @type {any} */ (window), { plugin } = orca
 const frame = /** @type {HTMLElement} */ (document.getElementById('frame')), view = /** @type {HTMLElement} */ (document.getElementById('panel'))
 const u = blank()
 const body = () => document.getElementById('body')
@@ -28,6 +29,18 @@ async function call(name, input, o) {
   }
 }
 
+// ---------- 说哪种话 ----------
+let toldLocale = ''
+/** 人选定了就用那一种；没选，跟着 Orca 的界面语言走，并把它告诉后台：后台自己问不到。Orca 只在面板载入时给一次，开着时换了语言，要等面板重新载入。 */
+function speak() {
+  const own = typeof orca.locale === 'string' && orca.locale !== '', locale = own ? orca.locale : navigator.language, choice = u.state?.settings.language ?? 'auto'
+  setLang(choice === 'auto' ? langOf(locale) : choice)
+  document.documentElement.lang = lang() === 'zh' ? 'zh-CN' : 'en'; document.title = say('name'); frame.setAttribute('aria-label', say('name'))
+  if (!u.state || toldLocale === locale) return
+  toldLocale = locale; if (!own) console.warn(`[邮件] Orca 没给界面语言，改用浏览器的 ${locale}`)
+  void call('ui.locale', { locale, from: own ? 'orca' : 'browser' }).then((r) => { if (failed(r)) toldLocale = '' })
+}
+
 let toldErrors = 0
 /** 面板自己出的错：写进控制台，也记进后台日志。 @param {string} what @param {unknown} e */
 function report(what, e) {
@@ -39,7 +52,7 @@ function report(what, e) {
 /** 现在这张确认卡是什么时候换上来的。 */
 let asked = '', askedAt = 0
 function render() {
-  draw(view, panel(u))
+  speak(); draw(view, panel(u))
   const ask = u.state?.pending[0]?.id ?? ''; if (ask !== asked) { asked = ask; askedAt = Date.now() }
   // 宽度和位置用脚本设，不写在网页代码里：禁止行内样式的环境也能用
   for (const el of /** @type {NodeListOf<HTMLElement>} */ (view.querySelectorAll('[data-css]'))) if (el.style.cssText !== el.dataset.css) el.style.cssText = el.dataset.css ?? ''
@@ -168,7 +181,7 @@ async function searchFar() {
   l.far = 'busy'; render()
   const all = await Promise.all(some.map(async (a) => ({ a, r: await call('search.server', { account: a.id, q }) }))); if (u.list !== l) return
   const bad = all.filter((x) => failed(x.r)); far = all.flatMap((x) => (failed(x.r) ? [] : x.r.items))
-  l.far = 'done'; l.farFail = bad.length > 0 ? `「${bad.map((x) => x.a.name).join('」「')}」没找成，${failText(/** @type {{ fail: Fail }} */ (bad[0]?.r).fail)}` : ''; l.items = place(l.items); render()
+  l.far = 'done'; l.farFail = bad.length > 0 ? () => say('far.fail', { names: bad.map((x) => x.a.name).join(say('far.glue')), why: failText(/** @type {{ fail: Fail }} */ (bad[0]?.r).fail) }) : ''; l.items = place(l.items); render()
 }
 let polling = 0
 async function loadTransfers() {
@@ -191,8 +204,8 @@ async function loadDrafts(blocked = false) {
   const old = u.drafts; u.drafts = r.items; u.left = r.left; u.sent = r.sent; u.picking = r.picking
   const known = told; told = new Set(r.sent.map((x) => x.draft))
   if (known) {
-    for (const x of r.sent) if (!known.has(x.draft)) toast(`已发给 ${x.to.join('、')}`)
-    for (const d of r.items) if (d.send && d.send.phase !== 'sending' && (going.delete(d.id) || old.find((o) => o.id === d.id)?.send?.phase === 'sending')) toast(d.send.phase === 'failed' ? `没发出：${d.send.fail ? failText(d.send.fail) : '原因不明'}` : d.send.phase === 'partly' ? '有人没收到，去「已发送」里看看' : '不确定有没有发出，去「已发送」里看看')
+    for (const x of r.sent) if (!known.has(x.draft)) toast(say('say.sentTo', { s: joined(x.to) }))
+    for (const d of r.items) if (d.send && d.send.phase !== 'sending' && (going.delete(d.id) || old.find((o) => o.id === d.id)?.send?.phase === 'sending')) toast(d.send.phase === 'failed' ? say('say.failed', { why: d.send.fail ? failText(d.send.fail) : say('why.unknown') }) : d.send.phase === 'partly' ? say('say.partly') : say('say.unsure'))
   }
   if (r.left === 0) for (const id of Object.keys(u.seen)) if (!r.items.some((d) => d.id === id)) delete u.seen[id]
   follow(blocked)
@@ -205,7 +218,7 @@ function follow(blocked) {
   c.gone = false
   if (d.rev === c.draft.rev) { c.draft = d; return }
   const what = changes(c.draft, d).filter((x) => x.text)
-  if (what.every((x) => x.key === '附件' && !x.text.includes('去掉'))) {
+  if (what.every((x) => x.key === 'files' && !x.less)) {
     // 自己刚加的附件。后台已经记成人动过，AI 换不掉了
     c.draft = d; if (c.gate) c.gate.next = d; u.seen[d.id] = d; c.touched = true
     return
@@ -220,13 +233,13 @@ function fill(d) {
   c.draft = c.base = d; c.gen++; c.dirty = false; c.cc ||= d.cc.length + d.bcc.length > 0; c.typed = typedOf(d)
 }
 /** @param {Draft} d @returns {Typed} */
-const typedOf = (d) => ({ account: d.account, to: d.to.join('，'), cc: d.cc.join('，'), bcc: d.bcc.join('，'), subject: d.subject, text: d.text })
+const typedOf = (d) => ({ account: d.account, to: d.to.join(say('w.joinTo')), cc: d.cc.join(say('w.joinTo')), bcc: d.bcc.join(say('w.joinTo')), subject: d.subject, text: d.text })
 /** 「名字 <地址>」里有空格，只按逗号分号分；没有尖括号的，空格也算分开。 @param {string} s */
 const split = (s) => s.split(s.includes('<') ? /[,，;；、\n]+/ : /[,，;；、\s]+/).map((x) => x.trim()).filter(Boolean)
 
 /** @param {Draft} d @param {{ fresh?: boolean }} [o] */
 function openDraft(d, o = {}) {
-  if (d.send?.phase === 'sending') { toast('正在发送，等一下'); return }
+  if (d.send?.phase === 'sending') { toast(say('say.wait')); return }
   keepTop()
   const old = altered(u, d), from = u.view === 'talk' ? 'talk' : 'list'
   u.c = { draft: d, base: d, gen: 0, typed: typedOf(d), dirty: false, touched: false, fresh: o.fresh === true, saved: 0, saving: null, sending: false, leaving: false, gate: old ? { old, next: d, blocked: false, held: false, ok: false, before: false } : null, gone: false, cc: d.cc.length + d.bcc.length > 0, ask: false, error: '', up: null, from }
@@ -267,7 +280,7 @@ async function save(without) {
     // 附件不写就是全留着，这样人刚选的文件不会被这次存冲掉
     const input = { id: c.draft.id, account: t.account, replyTo: c.draft.replyTo, to: split(t.to), cc: split(t.cc), bcc: split(t.bcc), subject: t.subject, text: t.text, ...(without && { files: c.draft.files.filter((f) => f.id !== without).map((f) => f.id) }) }
     const r = await store(input); edits++
-    if (failed(r)) { c.dirty = true; if (r.fail.kind === 'not-found') c.gone = true; else c.error = `没存上：${failText(r.fail)}`; return false }
+    if (failed(r)) { c.dirty = true; if (r.fail.kind === 'not-found') c.gone = true; else c.error = () => say('say.unsaved', { why: failText(r.fail) }); return false }
     if (c.gate) c.gate.next = r
     c.draft = r; c.saved = Date.now(); c.error = ''; c.touched = true; u.seen[r.id] = r; u.drafts = u.drafts.map((d) => (d.id === r.id ? r : d)); return true
   })()
@@ -281,30 +294,30 @@ async function sendNow() {
   try {
     if (!await save()) return
     if (c.gate && !c.gate.ok) return
-    if (!wrote && c.draft.rev !== shown) { c.error = '草稿刚变过，看一下再发'; return } // 按下的时候看到的不是这一版
-    if (c.draft.files.map((f) => f.id).join() !== files) { c.error = '附件刚变过，看一下再发'; return }
+    if (!wrote && c.draft.rev !== shown) { c.error = () => say('say.changed'); return } // 按下的时候看到的不是这一版
+    if (c.draft.files.map((f) => f.id).join() !== files) { c.error = () => say('say.filesChanged'); return }
     // 带上人看到的这一版的标记。对不上时后台不发，绝不自己拿新的再发
     const r = await call('send', { draft: c.draft.id, rev: c.draft.rev })
-    if (!failed(r)) { going.add(c.draft.id); leave(); toast(r.phase === 'sent' ? '已发出' : '正在发送…'); refresh(); return }
+    if (!failed(r)) { going.add(c.draft.id); leave(); toast(r.phase === 'sent' ? say('say.sent') : say('say.sending')); refresh(); return }
     if (r.fail.code === 'CHANGED' || r.lost) {
       await loadDrafts(r.fail.code === 'CHANGED')
       if (r.lost && u.drafts.find((d) => d.id === c.draft.id)?.send) { leave(); return } // 其实送到了
-      if (!c.gate || c.gate.ok) c.error = r.lost ? '没有送到后台，这封没有发。再点一次「发送」' : failText(r.fail)
+      if (!c.gate || c.gate.ok) c.error = () => (r.lost ? say('say.lost') : failText(r.fail))
       return
     }
-    c.error = failText(r.fail)
+    c.error = () => failText(r.fail)
   } finally { c.sending = false; render() }
 }
 /** 离开写信页。 */
 function leave() { const c = u.c; clearTimeout(saver); if (!c) return; c.leaving = true; u.c = null; u.view = c.from === 'talk' && u.talk ? 'talk' : 'list'; render(); if (u.view === 'talk') bottom(); else { scrollTo(listTop); void loadList(true).then(render) } }
-/** @param {boolean} say */
-async function closeDraft(say) {
+/** @param {boolean} tell */
+async function closeDraft(tell) {
   const c = u.c; if (!c || c.sending) return
   if (c.fresh && !c.touched && !c.dirty && !c.up) { leave(); edits++; u.drafts = u.drafts.filter((d) => d.id !== c.draft.id); await call('draft.drop', { id: c.draft.id }); refresh(); return } // 点开没写就走，不留空草稿
   const wrote = c.touched || c.dirty
   if (c.dirty && !await save()) { if (u.c === c) render(); return }
   if (u.c !== c) return
-  leave(); if (say || wrote) toast('已存进草稿')
+  leave(); if (tell || wrote) toast(say('say.saved'))
 }
 /** 发件箱里的「再发一次」和「只发给没收到的」。rev 是按钮所在那张卡片画出来时的那一版。 @param {Id} id @param {string} rev */
 async function resend(id, rev) {
@@ -326,12 +339,12 @@ const BLOCK = 47 * 1024, DROP_MAX = 20 * 1024 * 1024
 /** @param {DataTransfer} t */
 async function dropped(t) {
   const c = u.c; if (!c || c.sending || c.gone) return
-  if (c.up) { toast('上一个还没加完'); return }
+  if (c.up) { toast(say('say.oneDrop')); return }
   const files = Array.from(t.items).flatMap((i) => { if (i.kind !== 'file') return []; const f = i.getAsFile(); return i.webkitGetAsEntry()?.isDirectory || !f ? [null] : [f] })
   if (files.length === 0) return
-  if (files.includes(null)) { toast('不能拖文件夹，先压缩成一个文件'); return }
+  if (files.includes(null)) { toast(say('say.noFolder')); return }
   const all = /** @type {File[]} */ (files), size = all.reduce((n, f) => n + f.size, 0)
-  if (size > DROP_MAX) { toast('拖进来的合计不能超过 20 MB，大的点回形针加'); return }
+  if (size > DROP_MAX) { toast(say('say.dropBig')); return }
   for (const f of all) {
     c.up = { name: f.name, got: 0, size: f.size }; render()
     const upload = randomId()
@@ -344,7 +357,7 @@ async function dropped(t) {
       }
     } catch (e) {
       const x = /** @type {any} */ (e); console.error(`[邮件] 附件没加上，${f.size} 字节，${x?.fail?.kind ?? x?.name ?? ''} ${x?.fail?.code ?? x?.cause?.code ?? ''}`, e)
-      c.up = null; c.error = `「${f.name}」没加上：${x?.fail ? (x.fail.code === 'DROP' ? '拖进来的合计不能超过 20 MB' : failText(x.fail)) : '读不了这个文件'}`; break
+      c.up = null; c.error = () => say('say.notAdded', { name: f.name, why: x?.fail ? failText(x.fail.code === 'DROP' ? { ...x.fail, kind: 'too-big' } : x.fail) : say('say.unreadable') }); break
     }
     c.up = null; edits++; await loadDrafts()
   }
@@ -413,8 +426,8 @@ async function markConversation(id, seen) {
   const c = u.list.items.find((x) => x.id === id), t = u.talk?.id === id ? u.talk : null, n = c?.unread ?? 0
   const ids = await idsOf(id, (m) => !m.out && m.unread === seen, (got) => (seen ? got.length >= n : got.length > 0)); if (failed(ids)) { toast(failText(ids.fail)); return }
   const some = seen ? ids : ids.slice(-1); if (t) closeTalk()
-  if (some.length === 0) { toast(seen ? '没有未读的' : '没有可以标的来信'); return }
-  const r = await call('mail.seen', { ids: some, seen }); toast(failed(r) ? failText(r.fail) : seen ? '已标为已读' : '已标为未读'); refresh()
+  if (some.length === 0) { toast(seen ? say('say.noUnread') : say('say.noMark')); return }
+  const r = await call('mail.seen', { ids: some, seen }); toast(failed(r) ? failText(r.fail) : seen ? say('say.seen') : say('say.unseen')); refresh()
 }
 
 // ---------- 删信和移回 ----------
@@ -427,7 +440,7 @@ async function remove(conversation, one) {
   const r = await call('mail.trash', whole ? { conversation, ...(count && { count }) } : { ids: [one ?? ''] }, { timeoutMs: 120_000 })
   delete u.busy[conversation]; hidden.delete(conversation)
   if (failed(r)) toast(failText(r.fail))
-  else toast(r.rest ? `只移走了 ${r.done} 封：${failText(r.rest)}` : whole && count && r.done < count ? `移走了 ${r.done} 封，还有 ${count - r.done} 封没动，再删一次` : r.done > 1 ? `${r.done} 封已移到「已删除」` : '已移到「已删除」', r.ids.length > 0 ? { label: '撤销', run: () => void restore(r.ids) } : undefined)
+  else toast(r.rest ? say('say.movedSome', { n: r.done, why: failText(r.rest) }) : whole && count && r.done < count ? say('say.movedLeft', { n: r.done, left: count - r.done }) : r.done > 1 ? say('say.movedMany', { n: r.done }) : say('say.moved'), r.ids.length > 0 ? { label: say('say.undo'), run: () => void restore(r.ids) } : undefined)
   if (failed(r) && !whole && u.view === 'talk') await loadTalk()
   await loadList(true); render()
 }
@@ -441,7 +454,7 @@ async function restore(ids) {
     if (failed(r)) fail = r.fail; else u.trash.items = u.trash.items.filter((t) => !some.includes(t.id))
   }
   for (const id of ids) delete u.busy[id]
-  toast(fail ? failText(fail) : '已移回，正在收回来'); render(); refresh()
+  toast(fail ? failText(fail) : say('say.back')); render(); refresh()
 }
 let trashSeq = 0
 /** @param {boolean} quiet */
@@ -469,8 +482,8 @@ async function saveSettings(next) {
 /** @param {Calls['web.open'][0]} to */
 async function web(to) {
   const r = await call('web.open', to); if (failed(r)) { toast(failText(r.fail)); return }
-  const url = r.url; if (r.opened || !url) toast('已在浏览器里打开')
-  else toast('浏览器没打开。复制网址，两分钟内自己打开', { label: '复制网址', ms: 30_000, run: () => copy(url, '已复制，只能用一次') })
+  const url = r.url; if (r.opened || !url) toast(say('say.opened'))
+  else toast(say('say.notOpened'), { label: say('say.copyUrl'), ms: 30_000, run: () => copy(url, say('say.copiedUrl')) })
 }
 
 // ---------- 菜单 ----------
@@ -520,15 +533,15 @@ const acts = {
   original: (_, id) => web({ page: 'mailbox', mail: id }),
   save: async (b, id) => { const key = `${id}|${b.dataset.part}`; if (u.busy[key]) return; u.busy[key] = '1'; const r = await call('file.save', { mail: id, part: b.dataset.part ?? '' }); delete u.busy[key]; if (failed(r)) { toast(failText(r.fail)); return } await loadTransfers(); render() },
   cancel: async (_, id) => { const r = await call('file.cancel', { id }); if (failed(r)) toast(failText(r.fail)); await loadTransfers(); render() },
-  folder: async (_, id) => { const r = await call('file.open', { id }); if (failed(r)) toast(r.fail.kind === 'not-found' ? '文件已经不在了，再下载一次' : failText(r.fail)) },
-  draft: (_, id) => { const d = u.drafts.find((x) => x.id === id); if (d) openDraft(d); else { toast('这份草稿已经不在了'); refresh() } },
+  folder: async (_, id) => { const r = await call('file.open', { id }); if (failed(r)) toast(r.fail.kind === 'not-found' ? say('say.fileGone') : failText(r.fail)) },
+  draft: (_, id) => { const d = u.drafts.find((x) => x.id === id); if (d) openDraft(d); else { toast(say('say.draftGone')); refresh() } },
   drop: (_, id) => { if (u.view === 'talk' && u.asking !== id) { u.asking = id; render(); return } return dropDraft(id) },
   ask: (_, id) => { u.asking = u.asking === id ? '' : id; render() },
   resend: (_, id, rev) => resend(id, rev),
   'skill-on': async () => {
     if (u.busy.skill) return
     u.busy.skill = '1'; render(); const r = await call('skill.set', { install: true }); delete u.busy.skill
-    if (failed(r)) toast(failText(r.fail)); else { u.state = r; const bad = r.skill.places.find((p) => p.code); toast(bad ? `${bad.at}：${skillWhy(bad.code ?? '')}` : '已安装') }
+    if (failed(r)) toast(failText(r.fail)); else { u.state = r; const bad = r.skill.places.find((p) => p.code); toast(bad ? say('skill.bad', { at: bad.at, why: skillWhy(bad.code ?? '') }) : say('skill.installed')) }
     render()
   },
   'skill-hint-off': async () => { const r = await call('skill.hint-off'); if (failed(r)) toast(failText(r.fail)); else { u.state = r; render() } },
@@ -538,15 +551,15 @@ const acts = {
   review: () => { const g = u.c?.gate; if (g) { g.held = false; fill(g.next); render() } },
   mine: async () => {
     const c = u.c; if (!c) return
-    if (c.gone) { const t = c.typed, r = await store({ account: t.account, replyTo: c.draft.replyTo, to: split(t.to), cc: split(t.cc), bcc: split(t.bcc), subject: t.subject, text: t.text }); edits++; if (failed(r)) c.error = failText(r.fail); else { u.drafts = [r, ...u.drafts]; c.gone = false; c.gate = null; c.draft = r; c.touched = true; c.saved = Date.now(); u.seen[r.id] = r } } else { c.gate = null; c.dirty = true; await save() }
+    if (c.gone) { const t = c.typed, r = await store({ account: t.account, replyTo: c.draft.replyTo, to: split(t.to), cc: split(t.cc), bcc: split(t.bcc), subject: t.subject, text: t.text }); edits++; if (failed(r)) c.error = () => failText(r.fail); else { u.drafts = [r, ...u.drafts]; c.gone = false; c.gate = null; c.draft = r; c.touched = true; c.saved = Date.now(); u.seen[r.id] = r } } else { c.gate = null; c.dirty = true; await save() }
     render()
   },
   unfile: async (_, id) => { await save(id); render() },
-  pick: async () => { const c = u.c; if (!c) return; const r = await call('draft.pick', { id: c.draft.id }); if (failed(r)) c.error = failText(r.fail); else u.picking = c.draft.id; render() },
-  unpick: async () => { const c = u.c; if (!c) return; const r = await call('draft.pick', { id: c.draft.id, stop: true }); if (failed(r)) c.error = failText(r.fail); await loadDrafts(); render() },
+  pick: async () => { const c = u.c; if (!c) return; const r = await call('draft.pick', { id: c.draft.id }); if (failed(r)) c.error = () => failText(r.fail); else u.picking = c.draft.id; render() },
+  unpick: async () => { const c = u.c; if (!c) return; const r = await call('draft.pick', { id: c.draft.id, stop: true }); if (failed(r)) c.error = () => failText(r.fail); await loadDrafts(); render() },
   keep: () => closeDraft(true),
   trash: () => { if (u.c) { u.c.ask = !u.c.ask; render(); /** @type {HTMLElement | null} */ (view.querySelector('.inline-confirm button'))?.focus() } },
-  'trash-yes': async () => { const c = u.c; if (!c || c.saving) { if (c) await c.saving } if (!c) return; const r = await call('draft.drop', { id: c.draft.id }); edits++; if (failed(r)) { c.error = failText(r.fail); c.ask = false; render(); return } u.drafts = u.drafts.filter((d) => d.id !== c.draft.id); leave(); toast('草稿已放弃') },
+  'trash-yes': async () => { const c = u.c; if (!c || c.saving) { if (c) await c.saving } if (!c) return; const r = await call('draft.drop', { id: c.draft.id }); edits++; if (failed(r)) { c.error = () => failText(r.fail); c.ask = false; render(); return } u.drafts = u.drafts.filter((d) => d.id !== c.draft.id); leave(); toast(say('say.dropped')) },
   send: () => sendNow(),
   renew: () => { keepPlace(true); location.reload() },
   modes: () => { u.modes = !u.modes; u.guide = false; u.menu = ''; render(); if (u.modes) /** @type {HTMLElement | null} */ (view.querySelector('.mode-opt'))?.focus(); else document.getElementById('modes')?.focus() },
@@ -557,7 +570,7 @@ const acts = {
     // 卡片刚换成别的内容时，手可能已经按下去了，先不算。「取消」随时能点：点错了什么也不会改
     if (u.busy.pending || (v === 'yes' && Date.now() - askedAt < 600)) return
     u.busy.pending = '1'; render(); const r = await call('pending.answer', { id, yes: v === 'yes' }, { timeoutMs: 60_000 }); delete u.busy.pending
-    if (failed(r)) { toast(failText(r.fail)); refresh() } else { if (!u.state || r.rev >= u.state.rev) u.state = r; if (v === 'yes') toast('已改好'); refresh() }
+    if (failed(r)) { toast(failText(r.fail)); refresh() } else { if (!u.state || r.rev >= u.state.rev) u.state = r; if (v === 'yes') toast(say('say.done')); refresh() }
     render()
   },
   'web-codes': () => web({ page: 'blocked', why: 'code' }),
@@ -567,7 +580,7 @@ const acts = {
   delete: (_, id) => { const c = id || u.talk?.id; if (c) return remove(c) },
   'delete-one': (_, id) => { if (u.talk) return remove(u.talk.id, id) },
   unseen: (_, id) => markConversation(id || (u.talk?.id ?? ''), false), read: (_, id) => markConversation(id, true),
-  'copy-addr': () => { if (u.talk) copy(u.talk.who.addr, '已复制地址') }
+  'copy-addr': () => { if (u.talk) copy(u.talk.who.addr, say('say.copied')) }
 }
 
 // ---------- 接操作 ----------
@@ -577,7 +590,7 @@ frame.addEventListener('click', (e) => {
   if (!b) { if (!at?.closest('#menu')) closeMenu(); return }
   const act = b.dataset.act ?? '', id = b.dataset.id ?? '', v = b.dataset.v ?? ''
   if (act !== 'menu') closeMenu()
-  acted = true; Promise.resolve(acts[act]?.(b, id, v)).catch((err) => { report(`「${act}」出错`, err); toast('出错了，再试一次') })
+  acted = true; Promise.resolve(acts[act]?.(b, id, v)).catch((err) => { report(`「${act}」出错`, err); toast(say('oops')) })
 })
 let typing = 0
 frame.addEventListener('input', (e) => {
@@ -614,6 +627,6 @@ window.addEventListener('resize', () => { if (u.menu) { const b = opener(); if (
 window.addEventListener('error', (e) => report('面板出错', e.error ?? e.message))
 window.addEventListener('unhandledrejection', (e) => report('面板有没接住的错误', e.reason))
 plugin.on('changed', () => refresh())
-plugin.on('pick.failed', (/** @type {{ draft: Id; fail: Fail }} */ p) => { if (u.c?.draft.id === p.draft) { u.c.error = `附件没加上：${failText(p.fail)}`; render() } else toast(`附件没加上：${failText(p.fail)}`) })
+plugin.on('pick.failed', (/** @type {{ draft: Id; fail: Fail }} */ p) => { if (u.c?.draft.id === p.draft) { u.c.error = () => say('say.pickFail', { why: failText(p.fail) }); render() } else toast(say('say.pickFail', { why: failText(p.fail) })) })
 setInterval(() => { if (!document.hidden && u.view === 'list') render() }, 30_000) // 「几分钟前」
 tips(frame); render(); refresh(); void readOwn(() => { if (u.state) { void tellVersion('panel', u.state.version, call); render() } }, report)

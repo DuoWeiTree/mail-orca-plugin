@@ -1,14 +1,16 @@
 // 设置网页：接人的操作，向后台要东西，画出来。画面在 web-view.js。
 import { arrows, draw, html, plainly, tips, toast } from './common.js'
+import { lang, pick, t as say } from './lang.js'
 import { readOwn, tellVersion } from './version.js'
 import { buttonsOf, eventReady, failed, failText, thingOf } from './words.js'
-import { call, isGone, login, onLeave, report } from './web-call.js'
+import { call, isGone, login, onLeave, report, speak } from './web-call.js'
 import { blankWeb, wanted, web } from './web-view.js'
 /** @import { Account, AccountInput, BlockedWhy, Door, Ended, Pending, Settings, State } from '../protocol.ts' */
 /** @import { Form, Told } from './web-view.js' */
+/** @import { Key } from './lang.js' */
 const app = /** @type {HTMLElement} */ (document.getElementById('app')), w = blankWeb()
 const PAGES = ['accounts', 'filter', 'blocked']
-function render() { if (!isGone()) draw(app, web(w)) }
+function render() { if (isGone()) return; if (w.state) speak(w.state.lang); draw(app, web(w)) }
 /** @param {string} id */
 const box = (id) => /** @type {HTMLInputElement | null} */ (document.getElementById(id))
 /** @param {Pending} p */
@@ -20,14 +22,14 @@ function go(page) {
 }
 /** 这件事有结果了。成没成只听后台的，不自己看账号变没变来猜：账号可能是被别的改动改的。 @param {Pending} p @param {Ended} end @returns {Told} */
 function outcome(p, { how, why }) {
-  const { no, yes } = buttonsOf(p), addr = plainly(p.addr), ok = how === 'done'
-  const because = how === 'expired' ? `10 分钟里没有人点「${yes}」，这次作废了。` : how === 'refused' ? `在 Orca 里点了「${no}」。` : how === 'replaced' ? '别处又提了一次，这次的作废了。' : `${why}，这次的作废了。`
-  const say = (/** @type {string} */ done, /** @type {string} */ not, more = '', again = '') => ({ id: p.id, ok, title: ok ? done : not, text: ok ? more : because + again })
-  if (p.kind === 'add') return say(`已加好 ${addr}`, `没有加 ${addr}`, '正在收信，回到 Orca 的「邮件」面板就能看。', '还要加的话，再填一次。')
-  if (p.kind === 'change') return say(`已改好 ${addr}`, `没有改 ${addr}`, '', '卡片上写的那几样没有改。')
-  if (p.kind === 'remove') return say(`已删除 ${addr}`, `没有删除 ${addr}`)
-  if (p.kind === 'wipe') return say('这台电脑上的邮件数据已清除', '没有清除')
-  return say(p.was ? '收信方式的改动已生效' : '副驾驶已开启', p.was ? '收信方式没有改' : '副驾驶没有开')
+  const addr = plainly(p.addr), ok = how === 'done'
+  const because = () => (how === 'expired' ? say('end.expired', { yes: buttonsOf(p).yes }) : how === 'refused' ? say('end.refused', { no: buttonsOf(p).no }) : how === 'replaced' ? say('end.replaced') : say('end.dropped', { why: pick(why) }))
+  const tell = (/** @type {Key} */ done, /** @type {Key} */ not, /** @type {Key | ''} */ more = '', /** @type {Key | ''} */ again = '') => ({ id: p.id, ok, title: () => say(ok ? done : not, { addr }), text: () => (ok ? (more && say(more)) : again ? `${because()}${lang() === 'zh' ? '' : ' '}${say(again)}` : because()) })
+  if (p.kind === 'add') return tell('end.add', 'end.addNot', 'end.add.sub', 'end.add.again')
+  if (p.kind === 'change') return tell('end.change', 'end.changeNot', '', 'end.change.again')
+  if (p.kind === 'remove') return tell('end.remove', 'end.removeNot')
+  if (p.kind === 'wipe') return tell('end.wipe', 'end.wipeNot')
+  return p.was ? tell('end.mode', 'end.modeNot') : tell('end.on', 'end.onNot')
 }
 /** own：刚在这个网页上改的，等着的那张因此没了，不用再说一遍。 @param {State | null} old @param {State} s @param {boolean} own */
 function settle(old, s, own) {
@@ -48,7 +50,7 @@ async function look() {
   render()
 }
 async function poll() { await look(); if (!isGone()) setTimeout(() => void poll(), 2000) }
-async function loadBots() { const r = await call('bots'); if (failed(r)) { w.botsFail = failText(r.fail); if (!w.bots) w.bots = null } else { w.botsFail = ''; w.bots = r } render() }
+async function loadBots() { const r = await call('bots'); if (failed(r)) { w.botsFail = () => failText(r.fail); if (!w.bots) w.bots = null } else { w.botsFail = ''; w.bots = r } render() }
 let seq = 0
 /** @param {boolean} [quiet] */
 async function loadBlocked(quiet = false) {
@@ -70,7 +72,7 @@ function openForm(a) {
   if (a) { void guess(a.addr, true); void folders(w.form) }
 }
 /** @param {Form} f */
-async function folders(f) { const r = await call('account.folders', { id: f.id }); if (failed(r)) f.folderFail = `没取到文件夹：${failText(r.fail)}`; else f.folders = r.folders.filter((x) => x.use === null || x.use === 'sent').map((x) => x.path); render() }
+async function folders(f) { const r = await call('account.folders', { id: f.id }); if (failed(r)) f.folderFail = () => say('form.foldersBad', { why: failText(r.fail) }); else f.folders = r.folders.filter((x) => x.use === null || x.use === 'sent').map((x) => x.path); render() }
 let guessTimer = 0
 /** 按地址认是哪家。keep：修改已有的，只拿提示，不动服务器。 @param {string} addr @param {boolean} keep */
 async function guess(addr, keep) {
@@ -105,17 +107,17 @@ async function submit(what) {
   const r = await (what === 'test' ? call('account.test', input(f)) : call('account.save', input(f))); f.busy = ''; if (w.form !== f) { if (!failed(r) && 'rev' in r) take(r); render(); return }
   if (failed(r)) { f.error = r.fail; if (r.fail.code === 'HOST' || r.fail.kind === 'dns' || r.fail.kind === 'refused') f.adv = true }
   else if ('imap' in r) f.result = r
-  else { const had = asked(w.state); take(r); delete w.tests[f.id]; w.form = null; if (r.pending.some((p) => !had.includes(p.id))) scrollTo(0, 0); else toast('已保存') }
+  else { const had = asked(w.state); take(r); delete w.tests[f.id]; w.form = null; if (r.pending.some((p) => !had.includes(p.id))) scrollTo(0, 0); else toast(say('web.saved')) }
   if ([f.error, f.result?.imap, f.result?.smtp].some((x) => x && x !== 'ok' && x.kind === 'cert-name')) f.adv = true // 要改的服务器地址在高级设置里
   render()
 }
 
 // ---------- 设置 ----------
-/** @param {Partial<Settings>} next @param {string} [done] */
+/** @param {Partial<Settings>} next @param {Key} [done] */
 async function save(next, done) {
   if (w.busy.settings) return false
   w.busy.settings = true; render(); const r = await call('settings.save', next); w.busy.settings = false
-  if (failed(r)) toast(failText(r.fail)); else { const had = asked(w.state), wait = r.pending.some((p) => p.kind === 'event' && !had.includes(p.id)); take(r, true); if (!wait && done) toast(done) } render(); return !failed(r)
+  if (failed(r)) toast(failText(r.fail)); else { const had = asked(w.state), wait = r.pending.some((p) => p.kind === 'event' && !had.includes(p.id)); take(r, true); if (!wait && done) toast(say(done)) } render(); return !failed(r)
 }
 let wantTimer = 0
 /** 连着勾几下、再换个 bot，停手一秒多合成一次提交：一次一张卡，也不会撞上一分钟只能提几次的限制。去掉正在用的邮箱马上提交。 @param {{ bot?: { id: string; name: string }; id?: string; on?: boolean }} x */
@@ -134,7 +136,7 @@ async function submitWant() {
   const { bot, accounts } = wanted(s, mine), had = asked(s), r = await call('settings.save', { bot, eventAccounts: accounts })
   if (failed(r) && r.fail.code === 'ASK_MANY') { console.warn('[邮件] 提得太密，10 秒后自动再提交'); w.slow = true; render(); if (w.want === mine) again(10_000); return }
   w.slow = false; if (w.want === mine) w.want = null
-  if (failed(r)) toast(failText(r.fail)); else { take(r, true); if (r.pending.some((p) => !had.includes(p.id))) scrollTo(0, 0); else if (!r.pending.some((p) => p.kind === 'event')) toast(r.settings.mode === 'silent' ? '没有邮箱参加了，已回到静默' : '已保存') }
+  if (failed(r)) toast(failText(r.fail)); else { take(r, true); if (r.pending.some((p) => !had.includes(p.id))) scrollTo(0, 0); else if (!r.pending.some((p) => p.kind === 'event')) toast(r.settings.mode === 'silent' ? say('fil.noneLeft') : say('web.saved')) }
   render()
 }
 /** @param {Partial<Settings['filter']>} next */
@@ -143,14 +145,14 @@ const saveFilter = (next) => { const s = w.state; return s ? save({ filter: { ..
 async function addRule(t) {
   const s = w.state, key = /** @type {'allow' | 'block'} */ (t.id), x = t.value.trim(); if (!s || !x) return
   if (s.settings.filter[key].includes(x)) { t.value = ''; return }
-  if (key === 'allow' && !/^(\S+@|@)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(x)) { toast('填完整的邮箱地址，或者 @域名'); return }
+  if (key === 'allow' && !/^(\S+@|@)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(x)) { toast(say('fil.badRule')); return }
   if (await saveFilter({ [key]: [...s.settings.filter[key], x] })) t.value = ''
 }
 /** @param {string} id @param {boolean} always */
 async function pass(id, always) {
   if (w.busy[id]) return
   w.busy[id] = true; render(); const r = await call('blocked.pass', { mail: id, always }); delete w.busy[id]
-  if (failed(r)) toast(failText(r.fail)); else { const x = w.blocked.items.find((b) => b.mail === id); toast(always && x ? `已放行，以后不拦 ${x.from.addr}` : '已放行，会交给 bot') } await loadBlocked(true)
+  if (failed(r)) toast(failText(r.fail)); else { const x = w.blocked.items.find((b) => b.mail === id); toast(always && x ? say('blk.passedAlways', { addr: x.from.addr }) : say('blk.passed')) } await loadBlocked(true)
 }
 /** @type {Record<string, (id: string, v: string) => unknown>} */
 const acts = {
@@ -163,29 +165,30 @@ const acts = {
   skill: async (_, v) => {
     if (w.busy.skill) return
     w.busy.skill = true; render(); const r = await call('skill.set', { install: v === 'on' }); delete w.busy.skill
-    if (failed(r)) toast(failText(r.fail)); else { take(r, true); toast(r.skill.places.some((p) => p.code) ? '有的地方没做成，看下面写的原因' : v === 'on' ? '已安装' : '已移除') } render()
+    if (failed(r)) toast(failText(r.fail)); else { take(r, true); toast(r.skill.places.some((p) => p.code) ? say('sk.some') : v === 'on' ? say('skill.installed') : say('skill.removed')) } render()
   },
   told: (id) => { w.told = w.told.filter((x) => x.id !== id); render() },
   mode: (_, v) => {
     const s = w.state; if (!s) return
-    if (v === 'silent') { if (w.first) { w.first = null; render() } else if (s.settings.mode === 'event' || s.eventCheck) return save({ mode: 'silent' }, '已回到静默'); return }
+    if (v === 'silent') { if (w.first) { w.first = null; render() } else if (s.settings.mode === 'event' || s.eventCheck) return save({ mode: 'silent' }, 'fil.nowSilent'); return }
     if (s.settings.mode === 'event' || w.first) return
-    if (eventReady(s)) return save({ mode: 'event' }, '副驾驶已开启')
+    if (eventReady(s)) return save({ mode: 'event' }, 'end.on')
     w.first = { bot: s.settings.bot?.id ?? '', accounts: s.settings.eventAccounts.filter((id) => s.accounts.some((a) => a.id === id)) }; render(); void loadBots() // 先只记在网页里，人在面板上确认了才存
   },
   enable: () => { const f = w.first, b = w.bots?.bots.find((x) => x.id === f?.bot); if (f && b && f.accounts.length > 0) return save({ mode: 'event', bot: { id: b.id, name: b.name }, eventAccounts: f.accounts }) },
+  language: (_, v) => save({ language: /** @type {Settings['language']} */ (v) }),
   every: (_, v) => save({ every: /** @type {Settings['every']} */ (Number(v)) }),
   rules: () => { w.rules = !w.rules; render() },
   rule: (_, v) => { const s = w.state, k = /** @type {'ads'} */ (v); if (s) return saveFilter({ [k]: !s.settings.filter[k] }) },
   unrule: (id, v) => { const s = w.state, k = /** @type {'allow' | 'block'} */ (v); if (s) return saveFilter({ [k]: s.settings.filter[k].filter((x) => x !== id) }) },
   why: (_, v) => { const x = /** @type {BlockedWhy} */ (v); w.why = !v ? [] : w.why.includes(x) ? w.why.filter((y) => y !== x) : [...w.why, x]; return loadBlocked() }, retry: () => loadBlocked(),
   'more-blocked': async () => { const b = w.blocked; if (!b.next || b.loading) return; b.loading = true; render(); const r = await call('blocked', { ...(w.why.length > 0 && { why: w.why }), after: b.next }); b.loading = false; if (w.blocked !== b) return; if (failed(r)) toast(failText(r.fail)); else { const have = new Set(b.items.map((x) => x.mail)); b.items.push(...r.items.filter((x) => !have.has(x.mail))); b.next = r.next } render() },
-  peek: async (id) => { w.peek = w.peek === id ? '' : id; render(); if (!w.peek || w.peeks[id]) return; const r = await call('blocked.peek', { mail: id }); w.peeks[id] = failed(r) ? failText(r.fail) : r.fail ? `正文没取到：${failText(r.fail)}` : r.text.trim() || '（没有文字）'; render(); if (failed(r) || r.fail) delete w.peeks[id] },
+  peek: async (id) => { w.peek = w.peek === id ? '' : id; render(); if (!w.peek || w.peeks[id]) return; const r = await call('blocked.peek', { mail: id }); const bad = r.fail, text = failed(r) ? '' : r.text.trim(); w.peeks[id] = () => (failed(r) ? failText(r.fail) : bad ? say('msg.fail', { why: failText(bad) }) : text || say('noText')); render(); if (failed(r) || r.fail) delete w.peeks[id] },
   pass: (id) => pass(id, false), 'pass-always': (id) => pass(id, true)
 }
 document.addEventListener('click', (e) => {
   const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-act]') : null); if (!b) return
-  Promise.resolve(acts[b.dataset.act ?? '']?.(b.dataset.id ?? '', b.dataset.v ?? '')).catch((x) => { report(`「${b.dataset.act}」出错`, x); toast('出错了，再试一次') })
+  Promise.resolve(acts[b.dataset.act ?? '']?.(b.dataset.id ?? '', b.dataset.v ?? '')).catch((x) => { report(`「${b.dataset.act}」出错`, x); toast(say('oops')) })
 })
 document.addEventListener('visibilitychange', () => void look()) // 从 Orca 切回来，马上就是最新的
 document.addEventListener('submit', (e) => { e.preventDefault(); void submit('save') })
@@ -207,6 +210,6 @@ document.addEventListener('keydown', (e) => {
 })
 draw(app, html`<main class="gone" data-key="wait"><span class="spinner"></span></main>`); tips(document.body)
 // Orca 重开过，等着点的那几张就都作废了；也可能只是这一页太久没动，卡还在。两种都说得通的话
-onLeave(() => { const all = w.state?.pending ?? []; return all.length > 0 ? `刚才的「${all.map(thingOf).join('」「')}」还没有做。Orca 的「邮件」面板上要是没有要点的，就是作废了，请重新提一次` : '' })
+onLeave(() => { const all = w.state?.pending ?? []; return all.length > 0 ? say('web.undone', { things: all.map(thingOf).join(say('far.glue')) }) : '' })
 const q = await login()
 if (q) { void readOwn(() => { if (w.state) { void tellVersion('settings', w.state.version, call); render() } }, report); const s = await call('state'); if (failed(s)) w.lost = true; else { take(s); void tellVersion('settings', s.version, call) } if (!isGone()) { if (q.get('why') === 'code') w.why = ['code']; go(q.get('page') ?? 'accounts'); if (w.state?.accounts.length === 0 && w.page === 'accounts') openForm(); setTimeout(() => void poll(), 2000) } }
