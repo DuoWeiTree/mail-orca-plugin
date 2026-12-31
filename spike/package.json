@@ -1,7 +1,0 @@
-{
-  "name": "mail-orca-spike",
-  "private": true,
-  "type": "module",
-  "description": "只做技术验证，不进正式插件。",
-  "dependencies": { "imapflow": "2.15.3", "nodemailer": "11.4.1", "mailparser": "3.15.17", "postal-mime": "4.3.1", "smtp-server": "*", "esbuild": "*" }
-}

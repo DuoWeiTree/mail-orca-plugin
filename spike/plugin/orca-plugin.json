@@ -1,6 +1,0 @@
-{
-  "manifestVersion": 2, "id": "mail-spike", "name": "邮件试验", "version": "0.0.1", "description": "只做技术验证。", "license": "MIT",
-  "engines": { "orca": ">=1.4.323" }, "execution": "trusted-worker", "pluginApi": 1, "main": "src/worker.ts",
-  "contributes": { "statusBarItems": [{ "id": "status", "icon": "file-text", "tone": "neutral", "tooltip": "邮件试验" }] },
-  "capabilities": [{ "kind": "secrets:own" }]
-}

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "mail",
   "name": "邮件",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "在 Orca 里收信、看信、回信。会连接你填的邮箱服务器（IMAP 和 SMTP）；AI 只能看信和写草稿，发信要你自己点。",
   "license": "MIT",
   "engines": { "orca": ">=1.4.291" },
