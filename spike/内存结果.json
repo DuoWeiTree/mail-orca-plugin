@@ -1,0 +1,236 @@
+[
+ {
+  "name": "空后台，没载入邮件库",
+  "kind": "bun",
+  "took": 0,
+  "peak": 44,
+  "rss": 45,
+  "own": 5,
+  "note": ""
+ },
+ {
+  "name": "空后台，没载入邮件库",
+  "kind": "electron",
+  "took": 0,
+  "peak": 124,
+  "rss": 126,
+  "own": 40,
+  "note": ""
+ },
+ {
+  "name": "载入邮件库，没连接",
+  "kind": "bun",
+  "took": 82,
+  "peak": 71,
+  "rss": 61,
+  "own": 17,
+  "note": ""
+ },
+ {
+  "name": "载入邮件库，没连接",
+  "kind": "electron",
+  "took": 46,
+  "peak": 135,
+  "rss": 135,
+  "own": 47,
+  "note": ""
+ },
+ {
+  "name": "取 1000 封信头 1 次",
+  "kind": "bun",
+  "took": 543,
+  "peak": 80,
+  "rss": 73,
+  "own": 25,
+  "note": 1000
+ },
+ {
+  "name": "取 1000 封信头 1 次",
+  "kind": "electron",
+  "took": 254,
+  "peak": 147,
+  "rss": 142,
+  "own": 51,
+  "note": 1000
+ },
+ {
+  "name": "取 1000 封信头 5 次",
+  "kind": "bun",
+  "took": 1565,
+  "peak": 83,
+  "rss": 78,
+  "own": 30,
+  "note": ""
+ },
+ {
+  "name": "取 1000 封信头 5 次",
+  "kind": "electron",
+  "took": 617,
+  "peak": 155,
+  "rss": 145,
+  "own": 53,
+  "note": ""
+ },
+ {
+  "name": "IDLE 挂 1 个连接",
+  "kind": "bun",
+  "took": 392,
+  "peak": 76,
+  "rss": 67,
+  "own": 20,
+  "note": ""
+ },
+ {
+  "name": "IDLE 挂 1 个连接",
+  "kind": "electron",
+  "took": 375,
+  "peak": 138,
+  "rss": 139,
+  "own": 48,
+  "note": ""
+ },
+ {
+  "name": "IDLE 挂 3 个连接",
+  "kind": "bun",
+  "took": 1013,
+  "peak": 76,
+  "rss": 68,
+  "own": 21,
+  "note": ""
+ },
+ {
+  "name": "IDLE 挂 3 个连接",
+  "kind": "electron",
+  "took": 988,
+  "peak": 139,
+  "rss": 139,
+  "own": 49,
+  "note": ""
+ },
+ {
+  "name": "IDLE 挂 6 个连接",
+  "kind": "bun",
+  "took": 1959,
+  "peak": 76,
+  "rss": 68,
+  "own": 21,
+  "note": ""
+ },
+ {
+  "name": "IDLE 挂 6 个连接",
+  "kind": "electron",
+  "took": 1935,
+  "peak": 140,
+  "rss": 140,
+  "own": 50,
+  "note": ""
+ },
+ {
+  "name": "IDLE 挂 6 个连接，不开压缩",
+  "kind": "bun",
+  "took": 1954,
+  "peak": 75,
+  "rss": 67,
+  "own": 21,
+  "note": ""
+ },
+ {
+  "name": "IDLE 挂 6 个连接，不开压缩",
+  "kind": "electron",
+  "took": 1931,
+  "peak": 139,
+  "rss": 138,
+  "own": 48,
+  "note": ""
+ },
+ {
+  "name": "20 MB 附件：流式写硬盘",
+  "kind": "bun",
+  "took": 1079,
+  "peak": 85,
+  "rss": 73,
+  "own": 25,
+  "note": ""
+ },
+ {
+  "name": "20 MB 附件：流式写硬盘",
+  "kind": "electron",
+  "took": 1079,
+  "peak": 149,
+  "rss": 144,
+  "own": 53,
+  "note": ""
+ },
+ {
+  "name": "20 MB 附件：整封读进内存（对照）",
+  "kind": "bun",
+  "took": 839,
+  "peak": 132,
+  "rss": 125,
+  "own": 78,
+  "note": ""
+ },
+ {
+  "name": "20 MB 附件：整封读进内存（对照）",
+  "kind": "electron",
+  "took": 825,
+  "peak": 196,
+  "rss": 197,
+  "own": 106,
+  "note": ""
+ },
+ {
+  "name": "20 MB 附件：mailparser 拆（对照）",
+  "kind": "bun",
+  "took": 3226,
+  "peak": 222,
+  "rss": 199,
+  "own": 152,
+  "note": ""
+ },
+ {
+  "name": "20 MB 附件：mailparser 拆（对照）",
+  "kind": "electron",
+  "took": 1016,
+  "peak": 337,
+  "rss": 311,
+  "own": 219,
+  "note": ""
+ },
+ {
+  "name": "20 MB 附件：postal-mime 拆（对照）",
+  "kind": "bun",
+  "took": 4043,
+  "peak": 307,
+  "rss": 72,
+  "own": 26,
+  "note": ""
+ },
+ {
+  "name": "20 MB 附件：postal-mime 拆（对照）",
+  "kind": "electron",
+  "took": 994,
+  "peak": 305,
+  "rss": 259,
+  "own": 168,
+  "note": ""
+ },
+ {
+  "name": "SQLite 存 2 万封信头再查",
+  "kind": "bun",
+  "took": 95,
+  "peak": 52,
+  "rss": 47,
+  "own": 6,
+  "note": "{\"put\":70.8,\"page\":50,\"pageMs\":0.18,\"hit\":{\"n\":20000},\"likeMs\":4.2,\"size\":{\"s\":16834560}}"
+ },
+ {
+  "name": "SQLite 存 2 万封信头再查",
+  "kind": "electron",
+  "took": 102,
+  "peak": 130,
+  "rss": 129,
+  "own": 41,
+  "note": "{\"put\":85.3,\"page\":50,\"pageMs\":0.29,\"hit\":{\"n\":20000},\"likeMs\":4.1,\"size\":{\"s\":16834560}}"
+ }
+]

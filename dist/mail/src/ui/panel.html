@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <!-- Orca 给面板的规则挡了往外连，但没挡写在网页里的脚本。这里再收紧：只跑插件自己的文件 -->
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>邮件</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <aside class="orca-frame" id="frame" aria-label="邮件">
+    <div id="panel"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="tooltip" role="tooltip"></div>
+  </aside>
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

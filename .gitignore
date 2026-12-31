@@ -1,0 +1,6 @@
+node_modules/
+.orca/
+# 本机跑出来的临时东西
+.work/
+# 由 spike/build.mjs 打包出来的邮件库，约 2 MB
+spike/plugin/src/vendor/

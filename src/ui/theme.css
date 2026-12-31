@@ -1,0 +1,228 @@
+/* =========================================================
+   面板和本机网页共用的样子：颜色、字号、焦点环、悬停提示、轻提示。
+   变量照设计定义（DESIGN.md）抄，只在这里改；各自的排版在 panel.css 和 web.css。
+   ========================================================= */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Menlo", "Consolas", monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+
+  --radius-xs: 5px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --dur-fast: 120ms;
+  --dur-normal: 180ms;
+  --dur-slow: 240ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+
+  --bg-panel: #F6F6F3;
+  --bg-canvas: #F6F6F3;
+  --bg-rail: #EFEFEA;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFEFEA;
+  --bg-hover: rgba(20, 22, 26, 0.045);
+  --bg-active: rgba(20, 22, 26, 0.08);
+
+  --border: rgba(20, 22, 26, 0.085);
+  --border-strong: rgba(20, 22, 26, 0.16);
+
+  --text-primary: #14161A;
+  --text-secondary: #565D6B;
+  --text-muted: #697180;
+  --text-inverse: #FFFFFF;
+
+  --accent: #1B5DE0;
+  --accent-hover: #1552CC;
+  --accent-fill: #1B5DE0;
+  --accent-fill-hover: #1552CC;
+  --accent-soft: rgba(27, 93, 224, 0.09);
+  --accent-soft-strong: rgba(27, 93, 224, 0.16);
+
+  --ok: #0A7550;
+  --ok-soft: rgba(10, 117, 80, 0.10);
+  --ok-border: rgba(10, 117, 80, 0.28);
+  --warn: #985600;
+  --warn-soft: rgba(152, 86, 0, 0.10);
+  --warn-border: rgba(152, 86, 0, 0.30);
+  --danger: #C12643;
+  --danger-fill: #C12643;
+  --danger-fill-hover: #B3203B;
+  --danger-soft: rgba(193, 38, 67, 0.10);
+  --danger-border: rgba(193, 38, 67, 0.26);
+
+  --tooltip-bg: #1B1E24;
+  --tooltip-text: #F4F5F7;
+
+  --shadow-card: 0 1px 2px rgba(20, 22, 26, 0.04);
+  --shadow-pop: 0 12px 30px -6px rgba(20, 22, 26, 0.16), 0 2px 6px -2px rgba(20, 22, 26, 0.06);
+
+}
+
+html.dark {
+
+  --bg-panel: #13151A;
+  --bg-canvas: #13151A;
+  --bg-rail: #161920;
+  --bg-surface: #1B1E25;
+  --bg-subtle: #22262F;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.095);
+
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --text-primary: #EEF0F4;
+  --text-secondary: #9CA3B2;
+  --text-muted: #838B9C;
+  --text-inverse: #0D1015;
+
+  --accent: #5B97FF;
+  --accent-hover: #78ABFF;
+  --accent-fill: #2E6FE8;
+  --accent-fill-hover: #2864D8;
+  --accent-soft: rgba(91, 151, 255, 0.14);
+  --accent-soft-strong: rgba(91, 151, 255, 0.22);
+
+  --ok: #25C28E;
+  --ok-soft: rgba(37, 194, 142, 0.14);
+  --ok-border: rgba(37, 194, 142, 0.34);
+  --warn: #F0A935;
+  --warn-soft: rgba(240, 169, 53, 0.14);
+  --warn-border: rgba(240, 169, 53, 0.34);
+  --danger: #F56C83;
+  --danger-fill: #D4314F;
+  --danger-fill-hover: #C02945;
+  --danger-soft: rgba(245, 108, 131, 0.15);
+  --danger-border: rgba(245, 108, 131, 0.32);
+
+  --tooltip-bg: #2A2F3A;
+  --tooltip-text: #F4F5F7;
+
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --shadow-pop: 0 16px 36px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+::selection { background: var(--accent-soft-strong); color: var(--text-primary); }
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible,
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input[type="text"]:focus-visible,
+input[type="email"]:focus-visible,
+input[type="search"]:focus-visible,
+input[type="password"]:focus-visible,
+input[type="number"]:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pulseRing {
+  0% { transform: scale(0.75); opacity: 0.72; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+[hidden] { display: none !important; }
+.mono { font-family: var(--font-mono); }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.45;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#tooltip {
+  position: absolute;
+  z-index: 120;
+  width: max-content;
+  max-width: min(240px, calc(100cqi - 16px));
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-text);
+  font-size: 11.5px;
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+  box-shadow: var(--shadow-pop);
+  overflow-wrap: anywhere;
+}
+#tooltip.show { opacity: 1; }
+
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 54px;
+  transform: translateX(-50%) translateY(6px);
+  z-index: 110;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--tooltip-bg);
+  color: var(--tooltip-text);
+  font-size: 12px;
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+  transition: opacity var(--dur-normal), transform var(--dur-normal) var(--ease-out);
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+.toast-action { margin-left: 10px; padding: 1px 4px; border-radius: 4px; color: #8CB8FF; font-weight: 650; }
+.toast-action:hover { text-decoration: underline; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
